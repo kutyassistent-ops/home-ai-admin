@@ -1,0 +1,10 @@
+{
+  "id": "chat",
+  "tab": {
+    "id": "chat",
+    "title": "Чат",
+    "icon": "message-square",
+    "order": 20
+  },
+  "entry": "index.js"
+}

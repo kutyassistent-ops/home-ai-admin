@@ -1,0 +1,65 @@
+{
+  "id": "mikrotik",
+  "name": "MikroTik",
+  "version": "0.1.0",
+  "description": "RouterOS 7 REST: состояние, интерфейсы и перезагрузка через подтверждение.",
+  "author": "system",
+  "icon": "router",
+  "default_enabled": true,
+  "sort_order": 50,
+  "permissions": ["mikrotik.read", "mikrotik.reboot"],
+  "dangerous_actions": ["mikrotik.reboot"],
+  "dependencies": [],
+  "settings": [
+    {
+      "key": "base_url",
+      "type": "string",
+      "default": "https://192.168.88.1",
+      "label": "Адрес RouterOS",
+      "description": "Например https://192.168.88.1. REST API должен быть включён."
+    },
+    {
+      "key": "username",
+      "type": "string",
+      "default": "admin",
+      "label": "Пользователь"
+    },
+    {
+      "key": "password",
+      "type": "secret",
+      "label": "Пароль",
+      "description": "Хранится зашифрованным и не возвращается через API."
+    },
+    {
+      "key": "verify_tls",
+      "type": "boolean",
+      "default": false,
+      "label": "Проверять TLS-сертификат",
+      "description": "Для самоподписанных сертификатов RouterOS обычно выключено."
+    },
+    {
+      "key": "timeout_seconds",
+      "type": "integer",
+      "default": 10,
+      "label": "Таймаут, секунд"
+    }
+  ],
+  "backend": {
+    "routers": [
+      {
+        "module": "router",
+        "attribute": "router",
+        "prefix": "/api/mikrotik",
+        "tags": ["mikrotik"]
+      }
+    ],
+    "models": [],
+    "services": ["client"],
+    "migrations": ""
+  },
+  "frontend": {
+    "enabled": true,
+    "dir": "frontend",
+    "manifest": "manifest.json"
+  }
+}

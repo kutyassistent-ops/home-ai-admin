@@ -1,0 +1,64 @@
+{
+  "id": "adguard",
+  "name": "AdGuard Home",
+  "version": "0.1.0",
+  "description": "Статистика DNS-фильтра и управление защитой AdGuard Home через локальный API. Включение и выключение — через подтверждение.",
+  "author": "system",
+  "icon": "shield",
+  "default_enabled": true,
+  "sort_order": 60,
+  "permissions": ["adguard.read", "adguard.protection"],
+  "dangerous_actions": ["adguard.protection"],
+  "dependencies": [],
+  "settings": [
+    {
+      "key": "base_url",
+      "type": "string",
+      "default": "",
+      "label": "Адрес AdGuard Home",
+      "description": "Например http://192.168.1.1:3000. Пусто — модуль не подключён."
+    },
+    {
+      "key": "username",
+      "type": "string",
+      "default": "",
+      "label": "Пользователь"
+    },
+    {
+      "key": "password",
+      "type": "secret",
+      "label": "Пароль",
+      "description": "Хранится зашифрованным."
+    },
+    {
+      "key": "verify_tls",
+      "type": "boolean",
+      "default": true,
+      "label": "Проверять TLS-сертификат"
+    },
+    {
+      "key": "timeout_seconds",
+      "type": "integer",
+      "default": 10,
+      "label": "Таймаут, секунд"
+    }
+  ],
+  "backend": {
+    "routers": [
+      {
+        "module": "router",
+        "attribute": "router",
+        "prefix": "/api/adguard",
+        "tags": ["adguard"]
+      }
+    ],
+    "models": [],
+    "services": ["client"],
+    "migrations": ""
+  },
+  "frontend": {
+    "enabled": true,
+    "dir": "frontend",
+    "manifest": "manifest.json"
+  }
+}

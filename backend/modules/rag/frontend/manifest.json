@@ -1,0 +1,10 @@
+{
+  "id": "rag",
+  "tab": {
+    "id": "rag",
+    "title": "База знаний",
+    "icon": "database",
+    "order": 30
+  },
+  "entry": "index.js"
+}

@@ -1,0 +1,59 @@
+{
+  "id": "rag",
+  "name": "База знаний",
+  "version": "0.1.0",
+  "description": "Локальные документы и семантический поиск через эмбеддинги Ollama. Индексация и удаление проходят через подтверждение.",
+  "author": "system",
+  "icon": "database",
+  "default_enabled": true,
+  "sort_order": 30,
+  "permissions": ["rag.read", "rag.write", "rag.delete"],
+  "dangerous_actions": ["rag.write", "rag.delete"],
+  "dependencies": [],
+  "settings": [
+    {
+      "key": "embedding_model",
+      "type": "string",
+      "default": "nomic-embed-text",
+      "label": "Модель эмбеддингов",
+      "description": "Модель должна быть загружена в Ollama, например nomic-embed-text."
+    },
+    {
+      "key": "chunk_size",
+      "type": "integer",
+      "default": 1000,
+      "label": "Размер фрагмента",
+      "description": "Количество символов в одном фрагменте."
+    },
+    {
+      "key": "chunk_overlap",
+      "type": "integer",
+      "default": 150,
+      "label": "Перекрытие фрагментов"
+    },
+    {
+      "key": "top_k",
+      "type": "integer",
+      "default": 5,
+      "label": "Результатов по умолчанию"
+    }
+  ],
+  "backend": {
+    "routers": [
+      {
+        "module": "router",
+        "attribute": "router",
+        "prefix": "/api/rag",
+        "tags": ["rag"]
+      }
+    ],
+    "models": [],
+    "services": ["ollama"],
+    "migrations": "migrations"
+  },
+  "frontend": {
+    "enabled": true,
+    "dir": "frontend",
+    "manifest": "manifest.json"
+  }
+}

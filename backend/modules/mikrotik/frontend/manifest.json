@@ -1,0 +1,10 @@
+{
+  "id": "mikrotik",
+  "tab": {
+    "id": "mikrotik",
+    "title": "MikroTik",
+    "icon": "router",
+    "order": 50
+  },
+  "entry": "index.js"
+}

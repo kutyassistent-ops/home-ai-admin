@@ -1,0 +1,10 @@
+{
+  "id": "adguard",
+  "tab": {
+    "id": "adguard",
+    "title": "AdGuard",
+    "icon": "shield",
+    "order": 60
+  },
+  "entry": "index.js"
+}

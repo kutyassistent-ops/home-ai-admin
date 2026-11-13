@@ -1,0 +1,41 @@
+{
+  "id": "hosts",
+  "name": "Хосты",
+  "version": "0.1.0",
+  "description": "Инвентарь управляемых устройств: SSH, WinRM, RouterOS, AdGuard. Изменения проходят через подтверждение.",
+  "author": "system",
+  "icon": "server",
+  "default_enabled": true,
+  "sort_order": 40,
+  "permissions": [
+    "hosts.read",
+    "hosts.create",
+    "hosts.update",
+    "hosts.delete"
+  ],
+  "dangerous_actions": [
+    "hosts.create",
+    "hosts.update",
+    "hosts.delete"
+  ],
+  "dependencies": [],
+  "settings": [],
+  "backend": {
+    "routers": [
+      {
+        "module": "router",
+        "attribute": "router",
+        "prefix": "/api/hosts",
+        "tags": ["hosts"]
+      }
+    ],
+    "models": ["models"],
+    "services": [],
+    "migrations": ""
+  },
+  "frontend": {
+    "enabled": true,
+    "dir": "frontend",
+    "manifest": "manifest.json"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "id": "chat",
+  "name": "Чат с ИИ",
+  "version": "0.1.0",
+  "description": "Диалог с локальной моделью Ollama. История хранится в SQLite.",
+  "author": "system",
+  "icon": "message-square",
+  "default_enabled": true,
+  "sort_order": 20,
+  "permissions": ["chat.read", "chat.use", "chat.clear", "chat.delete"],
+  "dangerous_actions": ["chat.clear", "chat.delete"],
+  "dependencies": [],
+  "settings": [
+    {
+      "key": "model",
+      "type": "string",
+      "default": "llama3.1:8b",
+      "label": "Модель Ollama",
+      "description": "Имя модели, например llama3.1:8b или qwen2.5:7b."
+    },
+    {
+      "key": "system_prompt",
+      "type": "string",
+      "default": "Ты — локальный помощник администратора домашней сети. Отвечай кратко и по делу.",
+      "label": "Системный промпт"
+    },
+    {
+      "key": "max_history",
+      "type": "integer",
+      "default": 20,
+      "label": "Глубина истории",
+      "description": "Сколько последних сообщений отправлять модели."
+    }
+  ],
+  "backend": {
+    "routers": [
+      {
+        "module": "router",
+        "attribute": "router",
+        "prefix": "/api/chat",
+        "tags": ["chat"]
+      }
+    ],
+    "services": [],
+    "models": [],
+    "migrations": "migrations"
+  },
+  "frontend": {
+    "enabled": true,
+    "dir": "frontend",
+    "manifest": "manifest.json"
+  }
+}

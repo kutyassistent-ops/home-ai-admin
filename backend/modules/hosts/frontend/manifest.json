@@ -1,0 +1,10 @@
+{
+  "id": "hosts",
+  "tab": {
+    "id": "hosts",
+    "title": "Хосты",
+    "icon": "server",
+    "order": 40
+  },
+  "entry": "index.js"
+}
