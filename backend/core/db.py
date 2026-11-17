@@ -82,6 +82,7 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "rag.read",
         "rag.write",
         "hosts.read",
+        "hosts.execute",
         "mikrotik.read",
         "adguard.read",
         "confirmations.request",

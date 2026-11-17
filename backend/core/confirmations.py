@@ -67,6 +67,7 @@ class ActionSpec:
     title: str = ""
     description: str = ""
     access_level: str = "confirm"
+    allow_generic_request: bool = True
 
 
 _ACTIONS: dict[tuple[str, str], ActionSpec] = {}
@@ -81,6 +82,7 @@ def register_action(
     title: str = "",
     description: str = "",
     access_level: str = "confirm",
+    allow_generic_request: bool = True,
 ) -> None:
     """Регистрирует обработчик опасного действия.
 
@@ -100,6 +102,7 @@ def register_action(
         title=title or action,
         description=description,
         access_level=access_level,
+        allow_generic_request=allow_generic_request,
     )
 
 
@@ -138,6 +141,27 @@ def canonical_payload(payload: dict[str, Any]) -> tuple[str, str]:
     return encoded, digest
 
 
+def _resolve_level(spec_level: str, requested: str | None) -> str:
+    """Разрешает только повышение уровня, но не понижение.
+
+    Динамические действия (например, выполнение команды) могут оказаться
+    опаснее, чем базовое описание. Понизить уровень нельзя.
+    """
+    if requested is None:
+        return spec_level
+    if requested not in ("confirm", "danger"):
+        raise AppError("INVALID_ACCESS_LEVEL", "Недопустимый уровень доступа", 422)
+    if requested == spec_level:
+        return spec_level
+    if spec_level == "confirm" and requested == "danger":
+        return "danger"
+    raise AppError(
+        "INVALID_ACCESS_LEVEL",
+        "Нельзя понизить уровень подтверждения",
+        422,
+    )
+
+
 async def create_confirmation(
     session: AsyncSession,
     *,
@@ -149,6 +173,7 @@ async def create_confirmation(
     title: str | None = None,
     description: str | None = None,
     ttl_seconds: int | None = None,
+    access_level: str | None = None,
 ) -> Confirmation:
     spec = get_action(module_id, action)
     if spec is None:
@@ -162,6 +187,7 @@ async def create_confirmation(
     if not registry.is_available(module_id):
         raise AppError("NOT_FOUND", "Модуль недоступен", 404)
 
+    level = _resolve_level(spec.access_level, access_level)
     _, digest = canonical_payload(payload)
     ttl = ttl_seconds or settings.confirmation_ttl_seconds
     ttl = max(30, min(int(ttl), 3600))
@@ -173,7 +199,7 @@ async def create_confirmation(
         description=(description or spec.description)[:4000],
         payload_json=payload,
         payload_hash=digest,
-        access_level=spec.access_level,
+        access_level=level,
         status="pending",
         requested_by=auth.user.id,
         created_at=now,
@@ -192,7 +218,7 @@ async def create_confirmation(
         result="success",
         request=request,
         target=confirmation.id,
-        access_level=spec.access_level,
+        access_level=level,
         status_code=201,
         details={
             "confirmation_action": action,
@@ -388,7 +414,9 @@ async def execute(
                 access_level=row.access_level,
                 details={
                     "confirmation_action": row.action,
-                    "result": result,
+                    # Полный результат может содержать секреты и вывод
+                    # команд; он остаётся в confirmation.result_json.
+                    "result_keys": sorted(result),
                 },
                 confirmation_id=row.id,
             )

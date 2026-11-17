@@ -39,6 +39,8 @@ async def available_actions(auth: AuthContext = Depends(get_auth)) -> dict:
     for spec in service.list_actions():
         if not registry.is_available(spec.module_id):
             continue
+        if not spec.allow_generic_request:
+            continue
         if not auth.has_permission(spec.permission):
             continue
         items.append(
@@ -61,6 +63,11 @@ async def create_confirmation(
     auth: AuthContext = Depends(get_auth),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    spec = service.get_action(body.module_id, body.action)
+    if spec is not None and not spec.allow_generic_request:
+        raise forbidden(
+            "Это действие создаётся только через API соответствующего модуля"
+        )
     row = await service.create_confirmation(
         session,
         auth=auth,
