@@ -106,7 +106,7 @@ class ModuleLoader:
         registry: ModuleRegistry | None = None,
     ) -> None:
         self.modules_dir = (modules_dir or settings.modules_dir).resolve()
-        self.registry = registry or global_registry
+        self.registry = registry if registry is not None else global_registry
         self._loaded = False
 
     # -- публичный API ------------------------------------------------------
@@ -548,16 +548,14 @@ class ModuleLoader:
             return
 
         async with engine.begin() as conn:
-            applied = {
-                row.version: row
-                for row in (
-                    await conn.execute(
-                        select(ModuleMigration).where(
-                            ModuleMigration.module_id == module.id
-                        )
+            rows = (
+                await conn.execute(
+                    select(ModuleMigration.version, ModuleMigration.checksum).where(
+                        ModuleMigration.module_id == module.id
                     )
-                ).scalars()
-            }
+                )
+            ).all()
+            applied = {row.version: row for row in rows}
             for path in files:
                 version = path.stem
                 script = path.read_text(encoding="utf-8")

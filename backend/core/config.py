@@ -59,6 +59,10 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        # Пустой CORS_ORIGINS= в .env не является JSON. Отключаем
+        # автоматическое JSON-декодирование сложных полей и разбираем
+        # список сами в _split_origins.
+        enable_decoding=False,
     )
 
     @field_validator("modules_dir", "knowledge_dir", mode="before")

@@ -49,3 +49,15 @@ def test_cors_origins_parsing() -> None:
         cors_origins="http://a.local, http://b.local",
     )
     assert config.cors_origins == ["http://a.local", "http://b.local"]
+
+
+def test_cors_origins_from_env(monkeypatch) -> None:
+    # Пустое значение из .env.example не должно ломать запуск.
+    monkeypatch.setenv("CORS_ORIGINS", "")
+    assert Settings(_env_file=None).cors_origins == []
+
+    monkeypatch.setenv("CORS_ORIGINS", "http://a.local, http://b.local")
+    assert Settings(_env_file=None).cors_origins == [
+        "http://a.local",
+        "http://b.local",
+    ]
