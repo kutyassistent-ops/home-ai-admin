@@ -1,7 +1,7 @@
 {
   "id": "chat",
   "name": "Чат с ИИ",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Диалог с локальной моделью Ollama. История хранится в SQLite.",
   "author": "system",
   "icon": "message-square",
@@ -30,6 +30,13 @@
       "default": 20,
       "label": "Глубина истории",
       "description": "Сколько последних сообщений отправлять модели."
+    },
+    {
+      "key": "thinking",
+      "type": "boolean",
+      "default": false,
+      "label": "Режим размышлений",
+      "description": "Для qwen3: модель сначала тратит время на скрытые рассуждения. По умолчанию выключено, чтобы ответ начинался сразу."
     }
   ],
   "backend": {

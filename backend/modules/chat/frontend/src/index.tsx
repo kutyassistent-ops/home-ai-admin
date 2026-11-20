@@ -20,6 +20,7 @@ import {
 interface ChatInfo {
   model: string | null;
   max_history: number;
+  thinking: boolean;
   user: string;
   status: string;
 }
@@ -116,6 +117,7 @@ export default function ChatModule({ module }: Props) {
   const [messages, setMessages] = useState<MessageRow[]>([]);
   const [draft, setDraft] = useState("");
   const [assistantDraft, setAssistantDraft] = useState("");
+  const [thinkingDraft, setThinkingDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -184,7 +186,7 @@ export default function ChatModule({ module }: Props) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, assistantDraft]);
+  }, [messages, assistantDraft, thinkingDraft]);
 
   async function createChat(): Promise<string> {
     const chat = await request<ChatRow>("/api/chat/chats", {
@@ -206,6 +208,7 @@ export default function ChatModule({ module }: Props) {
     setNotice(null);
     setDraft("");
     setAssistantDraft("");
+    setThinkingDraft("");
     let activeChatId = currentId;
 
     try {
@@ -252,6 +255,8 @@ export default function ChatModule({ module }: Props) {
         if (name === "token" && typeof data.content === "string") {
           answer += data.content;
           setAssistantDraft(answer);
+        } else if (name === "thinking" && typeof data.content === "string") {
+          setThinkingDraft((previous) => previous + data.content);
         } else if (name === "error") {
           stream.error =
             typeof data.detail === "string"
@@ -285,6 +290,7 @@ export default function ChatModule({ module }: Props) {
       }
     } finally {
       setAssistantDraft("");
+      setThinkingDraft("");
       setSending(false);
     }
   }
@@ -344,6 +350,9 @@ export default function ChatModule({ module }: Props) {
           <p className="mt-1 text-sm text-slate-500">
             Локальная модель {info?.model ?? "…"} через Ollama. История хранится
             только в вашей SQLite.
+            {info?.thinking
+              ? " Включён режим размышлений: первый токен может появиться не сразу."
+              : ""}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -460,6 +469,18 @@ export default function ChatModule({ module }: Props) {
               </div>
             ))}
 
+            {thinkingDraft ? (
+              <details
+                open
+                className="mr-auto max-w-[85%] rounded-2xl rounded-bl-sm border border-dashed border-slate-300 px-4 py-2 text-sm text-slate-500 dark:border-slate-700"
+              >
+                <summary className="cursor-pointer select-none text-xs font-medium uppercase tracking-wide">
+                  Размышления модели
+                </summary>
+                <p className="mt-2 whitespace-pre-wrap">{thinkingDraft}</p>
+              </details>
+            ) : null}
+
             {assistantDraft ? (
               <div className="mr-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-bl-sm bg-slate-100 px-4 py-2 text-sm text-slate-800 dark:bg-slate-800 dark:text-slate-100">
                 {assistantDraft}
@@ -467,9 +488,9 @@ export default function ChatModule({ module }: Props) {
               </div>
             ) : null}
 
-            {sending && !assistantDraft ? (
+            {sending && !assistantDraft && !thinkingDraft ? (
               <div className="mr-auto rounded-2xl bg-slate-100 px-4 py-2 text-sm text-slate-500 dark:bg-slate-800">
-                Модель думает…
+                {info?.thinking ? "Модель размышляет…" : "Модель думает…"}
               </div>
             ) : null}
             <div ref={endRef} />

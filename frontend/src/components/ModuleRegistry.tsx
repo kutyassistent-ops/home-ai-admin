@@ -16,6 +16,7 @@
 
 import * as React from "react";
 import * as ReactDOM from "react-dom";
+import * as ReactJSXRuntime from "react/jsx-runtime";
 import {
   AlertTriangle,
   Box,
@@ -50,6 +51,7 @@ const POLL_INTERVAL_MS = 30_000;
 if (typeof window !== "undefined") {
   window.__APP_REACT__ = React;
   window.__APP_REACT_DOM__ = ReactDOM;
+  window.__APP_REACT_JSX__ = ReactJSXRuntime;
 }
 installModuleRuntime();
 

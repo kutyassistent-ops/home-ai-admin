@@ -33,7 +33,15 @@ class _FakeStreamContext:
 class _FakeHttpClient:
     """Подменяет httpx.AsyncClient: сеть в тестах не используется."""
 
+    last_json: Any = None
     lines = [
+        json.dumps(
+            {
+                "message": {"role": "assistant", "thinking": "думаю"},
+                "done": False,
+            },
+            ensure_ascii=False,
+        ),
         json.dumps(
             {
                 "message": {"role": "assistant", "content": "Привет"},
@@ -68,6 +76,7 @@ class _FakeHttpClient:
         return False
 
     def stream(self, method: str, url: str, json: Any = None) -> _FakeStreamContext:
+        type(self).last_json = json
         return _FakeStreamContext(_FakeOllamaResponse(self.lines))
 
 
@@ -94,6 +103,9 @@ def test_chat_stream_and_history(
     assert "event: token" in body
     assert "Привет" in body
     assert "event: done" in body
+    # По умолчанию размышления выключены и не попадают в поток.
+    assert _FakeHttpClient.last_json["think"] is False
+    assert "event: thinking" not in body
 
     history = client.get(f"/api/chat/chats/{chat_id}/messages")
     assert history.status_code == 200, history.text
@@ -113,3 +125,45 @@ def test_chat_stream_and_history(
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "executed"
     assert client.get("/api/chat/chats").json()["chats"] == []
+
+
+def test_chat_thinking_mode(admin_client, monkeypatch) -> None:
+    """Включённые размышления передаются в Ollama и стримятся отдельно."""
+    client, headers = admin_client
+    monkeypatch.setattr(chat_router.httpx, "AsyncClient", _FakeHttpClient)
+
+    updated = client.put(
+        "/api/modules/chat/settings",
+        json={"values": {"thinking": True}},
+        headers=headers,
+    )
+    assert updated.status_code == 200, updated.text
+
+    info = client.get("/api/chat/info")
+    assert info.status_code == 200, info.text
+    assert info.json()["thinking"] is True
+
+    created = client.post(
+        "/api/chat/chats", json={"title": "Новый чат"}, headers=headers
+    )
+    chat_id = created.json()["id"]
+
+    with client.stream(
+        "POST",
+        f"/api/chat/chats/{chat_id}/messages",
+        json={"content": "Подумай"},
+        headers=headers,
+    ) as response:
+        assert response.status_code == 200
+        body = "".join(response.iter_text())
+
+    assert _FakeHttpClient.last_json["think"] is True
+    assert "event: thinking" in body
+    assert "думаю" in body
+
+    # Сбрасываем настройку: БД общая для всего тестового процесса.
+    client.put(
+        "/api/modules/chat/settings",
+        json={"values": {"thinking": False}},
+        headers=headers,
+    )

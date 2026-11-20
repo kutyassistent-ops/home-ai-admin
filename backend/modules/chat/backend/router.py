@@ -35,6 +35,9 @@ DEFAULT_TITLE = "Новый чат"
 MAX_MESSAGE_LENGTH = 8000
 MAX_HISTORY_LIMIT = 100
 DEFAULT_MAX_HISTORY = 20
+# По умолчанию размышления выключены: qwen3 тратит на них больше минуты,
+# из-за чего интерфейс выглядит зависшим до первого видимого токена.
+DEFAULT_THINKING = False
 
 
 class ChatCreate(BaseModel):
@@ -144,6 +147,14 @@ async def _history_limit(session: AsyncSession) -> int:
     return max(1, min(value, MAX_HISTORY_LIMIT))
 
 
+async def _thinking_enabled(session: AsyncSession) -> bool:
+    """Возвращает флаг размышлений; любое небулево значение — выключено."""
+    value = await get_setting(session, "chat", "thinking")
+    if isinstance(value, bool):
+        return value
+    return DEFAULT_THINKING
+
+
 def _title_from(content: str) -> str:
     title = " ".join(content.split())
     return title[:80] or DEFAULT_TITLE
@@ -187,8 +198,13 @@ async def _stream_reply(
     model: str,
     system_prompt: str,
     history: list[dict[str, str]],
+    thinking: bool = DEFAULT_THINKING,
 ) -> AsyncIterator[str]:
-    """Передаёт ответ Ollama через SSE и сохраняет его в БД."""
+    """Передаёт ответ Ollama через SSE и сохраняет его в БД.
+
+    При включённых размышлениях отдельные фрагменты рассуждений уходят
+    клиенту событием thinking, чтобы интерфейс не выглядел зависшим.
+    """
     parts: list[str] = []
     tokens_in: int | None = None
     tokens_out: int | None = None
@@ -197,6 +213,7 @@ async def _stream_reply(
         "messages": ([{"role": "system", "content": system_prompt}] if system_prompt else [])
         + history,
         "stream": True,
+        "think": thinking,
     }
 
     try:
@@ -253,6 +270,9 @@ async def _stream_reply(
                     if isinstance(token, str) and token:
                         parts.append(token)
                         yield _sse("token", {"content": token})
+                    thought = message.get("thinking")
+                    if thinking and isinstance(thought, str) and thought:
+                        yield _sse("thinking", {"content": thought})
                 if chunk.get("done"):
                     tokens_in = chunk.get("prompt_eval_count") or None
                     tokens_out = chunk.get("eval_count") or None
@@ -325,6 +345,7 @@ async def chat_info(
         "user": auth.user.username,
         "model": await get_setting(session, "chat", "model"),
         "max_history": await _history_limit(session),
+        "thinking": await _thinking_enabled(session),
         "status": "ready",
     }
 
@@ -395,6 +416,7 @@ async def send_message(
     model = str(await get_setting(session, "chat", "model") or "")
     system_prompt = str(await get_setting(session, "chat", "system_prompt") or "")
     limit = await _history_limit(session)
+    thinking = await _thinking_enabled(session)
 
     rows = (
         await session.execute(
@@ -431,6 +453,7 @@ async def send_message(
             model=model,
             system_prompt=system_prompt,
             history=history,
+            thinking=thinking,
         ),
         media_type="text/event-stream",
         headers={
