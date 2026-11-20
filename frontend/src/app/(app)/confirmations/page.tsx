@@ -230,7 +230,9 @@ export default function ConfirmationsPage() {
                       {STATUS_LABELS[item.status]}
                     </span>
                     <span className="font-mono text-xs text-slate-400">
-                      {item.module_id}.{item.action}
+                      {item.action.startsWith(`${item.module_id}.`)
+                        ? item.action
+                        : `${item.module_id}.${item.action}`}
                     </span>
                     {item.access_level === "danger" ? (
                       <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-red-700 dark:bg-red-950 dark:text-red-200">
