@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  darkMode: "media",
+  darkMode: "class",
   content: [
     "./src/**/*.{ts,tsx}",
     // Классы модулей должны попасть в общий CSS на этапе сборки

@@ -12,7 +12,10 @@ import {
 import * as React from "react";
 
 import { useAuth } from "@/components/AuthProvider";
-import { notifyModulesChanged } from "@/lib/events";
+import {
+  notifyConfirmationsChanged,
+  notifyModulesChanged,
+} from "@/lib/events";
 import { apiRequest } from "@/lib/api";
 
 type Status =
@@ -125,6 +128,7 @@ export default function ConfirmationsPage() {
       setItems((current) =>
         current.map((row) => (row.id === updated.id ? updated : row)),
       );
+      notifyConfirmationsChanged();
       notifyModulesChanged();
     } catch (cause) {
       setError(

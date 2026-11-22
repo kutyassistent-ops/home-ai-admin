@@ -16,7 +16,7 @@ export default function HomePage() {
     } else if (!auth.user) {
       router.replace("/login");
     } else {
-      router.replace("/modules");
+      router.replace("/dashboard");
     }
   }, [auth.loading, auth.setupRequired, auth.user, router]);
 

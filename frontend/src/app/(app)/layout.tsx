@@ -1,6 +1,7 @@
 import { AppShell } from "@/components/AppShell";
 import { AuthGuard } from "@/components/AuthGuard";
 import { ModuleRegistryProvider } from "@/components/ModuleRegistry";
+import { PendingConfirmationsProvider } from "@/components/PendingConfirmationsProvider";
 import type { ReactNode } from "react";
 
 export default function AppLayout({
@@ -9,7 +10,9 @@ export default function AppLayout({
   return (
     <AuthGuard>
       <ModuleRegistryProvider>
-        <AppShell>{children}</AppShell>
+        <PendingConfirmationsProvider>
+          <AppShell>{children}</AppShell>
+        </PendingConfirmationsProvider>
       </ModuleRegistryProvider>
     </AuthGuard>
   );

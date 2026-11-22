@@ -20,7 +20,7 @@ export default function LoginPage() {
 
   React.useEffect(() => {
     if (auth.loading) return;
-    if (auth.user) router.replace("/modules");
+    if (auth.user) router.replace("/dashboard");
     else if (auth.setupRequired) router.replace("/setup");
   }, [auth.loading, auth.user, auth.setupRequired, router]);
 
@@ -30,7 +30,7 @@ export default function LoginPage() {
     setError(null);
     try {
       await auth.login(username, password);
-      router.replace("/modules");
+      router.replace("/dashboard");
     } catch (cause) {
       setError(
         cause instanceof ApiError ? cause.message : "Не удалось войти",

@@ -18,6 +18,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { ModuleIcon, useModuleRegistry } from "@/components/ModuleRegistry";
 import { ModuleSettingsDialog } from "@/components/ModuleSettingsDialog";
 import { apiRequest } from "@/lib/api";
+import { notifyConfirmationsChanged } from "@/lib/events";
 import type { ModuleInfo } from "@/lib/module-types";
 
 function StateBadge({ module }: { module: ModuleInfo }) {
@@ -73,6 +74,7 @@ export default function ModulesPage() {
         { method: "POST", json: {} },
       );
       setRequests((current) => ({ ...current, [module.id]: confirmation.id }));
+      notifyConfirmationsChanged();
     } catch (cause) {
       setActionError(
         cause instanceof Error ? cause.message : "Не удалось создать запрос",

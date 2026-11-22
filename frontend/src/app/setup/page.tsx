@@ -23,7 +23,7 @@ export default function SetupPage() {
 
   React.useEffect(() => {
     if (auth.loading) return;
-    if (auth.user) router.replace("/modules");
+    if (auth.user) router.replace("/dashboard");
     else if (!auth.setupRequired) router.replace("/login");
   }, [auth.loading, auth.user, auth.setupRequired, router]);
 
@@ -46,7 +46,7 @@ export default function SetupPage() {
         password,
         displayName: displayName || undefined,
       });
-      router.replace("/modules");
+      router.replace("/dashboard");
     } catch (cause) {
       setError(
         cause instanceof ApiError

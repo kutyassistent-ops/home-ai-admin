@@ -5,6 +5,8 @@ const nextConfig = {
   reactStrictMode: true,
   output: "standalone",
   poweredByHeader: false,
+  // Индикатор Next.js в углу перекрывает кнопки свёрнутой боковой панели.
+  devIndicators: false,
   async rewrites() {
     // В dev Caddy не нужен: Next проксирует API и собранные бандлы.
     // В production те же пути обслуживает Caddy.
