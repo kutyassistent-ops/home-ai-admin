@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...core import audit
 from ...core.db import get_session
 from ...core.errors import AppError
 from ...core.models import AuditLog
@@ -64,20 +68,16 @@ def _parse_dt(value: str | None) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
-@router.get("")
-async def list_audit(
-    module_id: str | None = Query(default=None, max_length=32),
-    action: str | None = Query(default=None, max_length=128),
-    result: AuditResult | None = None,
-    username: str | None = Query(default=None, max_length=64),
-    date_from: str | None = Query(default=None, alias="from"),
-    date_to: str | None = Query(default=None, alias="to"),
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
-    auth: AuthContext = Depends(require_permission("audit.read")),
-    session: AsyncSession = Depends(get_session),
-) -> dict:
-    conditions = []
+def _conditions(
+    *,
+    module_id: str | None,
+    action: str | None,
+    result: str | None,
+    username: str | None,
+    date_from: str | None,
+    date_to: str | None,
+) -> list[Any]:
+    conditions: list[Any] = []
     if module_id:
         conditions.append(AuditLog.module_id == module_id)
     if action:
@@ -92,6 +92,30 @@ async def list_audit(
         conditions.append(AuditLog.created_at >= start)
     if end:
         conditions.append(AuditLog.created_at <= end)
+    return conditions
+
+
+@router.get("")
+async def list_audit(
+    module_id: str | None = Query(default=None, max_length=32),
+    action: str | None = Query(default=None, max_length=128),
+    result: AuditResult | None = None,
+    username: str | None = Query(default=None, max_length=64),
+    date_from: str | None = Query(default=None, alias="from"),
+    date_to: str | None = Query(default=None, alias="to"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    auth: AuthContext = Depends(require_permission("audit.read")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    conditions = _conditions(
+        module_id=module_id,
+        action=action,
+        result=result,
+        username=username,
+        date_from=date_from,
+        date_to=date_to,
+    )
 
     count_stmt = select(func.count(AuditLog.id))
     items_stmt = select(AuditLog).order_by(AuditLog.id.desc())
@@ -109,6 +133,96 @@ async def list_audit(
         "limit": limit,
         "offset": offset,
     }
+
+
+@router.get("/export")
+async def export_audit(
+    request: Request,
+    export_format: Literal["json", "csv"] = Query(default="json", alias="format"),
+    module_id: str | None = Query(default=None, max_length=32),
+    action: str | None = Query(default=None, max_length=128),
+    result: AuditResult | None = None,
+    username: str | None = Query(default=None, max_length=64),
+    date_from: str | None = Query(default=None, alias="from"),
+    date_to: str | None = Query(default=None, alias="to"),
+    limit: int = Query(default=10000, ge=1, le=50000),
+    auth: AuthContext = Depends(require_permission("audit.read")),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    conditions = _conditions(
+        module_id=module_id,
+        action=action,
+        result=result,
+        username=username,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    stmt = select(AuditLog).order_by(AuditLog.id.desc()).limit(limit)
+    for condition in conditions:
+        stmt = stmt.where(condition)
+    entries = [serialize(row) for row in (await session.execute(stmt)).scalars()]
+
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    if export_format == "json":
+        body = json.dumps(
+            {
+                "exported_at": datetime.now(UTC).isoformat(),
+                "count": len(entries),
+                "items": entries,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        media_type = "application/json; charset=utf-8"
+        filename = f"audit-{stamp}.json"
+    else:
+        buffer = io.StringIO()
+        fieldnames = [
+            "id",
+            "created_at",
+            "username",
+            "user_id",
+            "module_id",
+            "action",
+            "target",
+            "access_level",
+            "result",
+            "status_code",
+            "ip_address",
+            "correlation_id",
+            "confirmation_id",
+            "error",
+            "details",
+            "request",
+        ]
+        writer = csv.DictWriter(buffer, fieldnames=fieldnames)
+        writer.writeheader()
+        for entry in entries:
+            row = {key: entry.get(key) for key in fieldnames}
+            for key in ("details", "request"):
+                value = entry.get(key)
+                row[key] = (
+                    json.dumps(value, ensure_ascii=False) if value is not None else ""
+                )
+            writer.writerow(row)
+        body = "\ufeff" + buffer.getvalue()
+        media_type = "text/csv; charset=utf-8"
+        filename = f"audit-{stamp}.csv"
+
+    await audit.record(
+        session,
+        module_id="core",
+        action="audit.export",
+        result="success",
+        request=request,
+        details={"format": export_format, "count": len(entries)},
+    )
+    await session.commit()
+    return Response(
+        content=body,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/{entry_id}")

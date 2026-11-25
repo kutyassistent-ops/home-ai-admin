@@ -11,8 +11,10 @@ import logging
 import re
 from typing import Any
 
+from . import backups
 from .confirmations import ActionContext, register_action
 from .errors import AppError
+from .models import User
 from .module_loader import module_loader
 
 logger = logging.getLogger(__name__)
@@ -50,6 +52,31 @@ async def _disable(context: ActionContext) -> dict[str, Any]:
     }
 
 
+async def _restore_backup(context: ActionContext) -> dict[str, Any]:
+    name = context.payload.get("name")
+    expected_sha = context.payload.get("sha256")
+    if not isinstance(name, str):
+        raise AppError("INVALID_PAYLOAD", "Некорректное имя копии", 422)
+    if not isinstance(expected_sha, str):
+        raise AppError("INVALID_PAYLOAD", "Некорректная контрольная сумма", 422)
+
+    approver = None
+    if context.approver_id:
+        approver = await context.session.get(User, context.approver_id)
+    marker = await backups.stage_restore(
+        name,
+        expected_sha256=expected_sha,
+        user_id=context.approver_id,
+        username=approver.username if approver else None,
+    )
+    return {
+        "backup": marker.get("backup"),
+        "scheduled": True,
+        "restart_required": True,
+        "sha256": marker.get("sha256"),
+    }
+
+
 def register_core_actions() -> None:
     global _registered
     if _registered:
@@ -70,6 +97,18 @@ def register_core_actions() -> None:
         handler=_disable,
         title="Отключить модуль",
         description="Маршруты модуля начнут отвечать 404, вкладка исчезнет.",
+        access_level="danger",
+    )
+    register_action(
+        module_id="core",
+        action="backup.restore",
+        permission="backups.manage",
+        handler=_restore_backup,
+        title="Восстановить базу из копии",
+        description=(
+            "Копия будет применена при следующем запуске backend. "
+            "Перед заменой создаётся страховочная копия текущей базы."
+        ),
         access_level="danger",
     )
     _registered = True

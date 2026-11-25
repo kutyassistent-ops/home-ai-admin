@@ -22,10 +22,15 @@ from starlette.staticfiles import StaticFiles
 
 from .api.routers import audit as audit_router
 from .api.routers import auth as auth_router
+from .api.routers import backups as backups_router
 from .api.routers import confirmations as confirmations_router
 from .api.routers import health as health_router
 from .api.routers import modules as modules_router
+from .api.routers import sessions as sessions_router
 from .api.routers import settings as settings_router
+from .api.routers import users as users_router
+from .core import audit
+from .core.backups import apply_pending_restore, consume_restore_result
 from .core.config import PROJECT_DIR, settings
 from .core.confirmations import expiry_sweeper
 from .core.db import SessionLocal, close_db, init_db
@@ -45,9 +50,38 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Восстановление выполняется до открытия БД: файл можно безопасно
+    # заменить, а страховочная копия создаётся автоматически.
+    restore_result = await asyncio.to_thread(apply_pending_restore)
     await init_db()
+    restore_result = await asyncio.to_thread(consume_restore_result) or restore_result
 
     async with SessionLocal() as session:
+        if restore_result:
+            status = restore_result.get("status")
+            await audit.record(
+                session,
+                module_id="core",
+                action="backup.restore",
+                result="success" if status == "applied" else "error",
+                username=restore_result.get("username"),
+                target=restore_result.get("backup"),
+                access_level="danger",
+                details={
+                    "status": status,
+                    "backup": restore_result.get("backup"),
+                    "safety_backup": restore_result.get("safety_backup"),
+                    "requested_at": restore_result.get("requested_at"),
+                    "error": restore_result.get("error"),
+                },
+                error=restore_result.get("error"),
+            )
+            await session.commit()
+            logger.warning(
+                "Результат восстановления базы: %s (%s)",
+                status,
+                restore_result.get("backup"),
+            )
         users = await count_users(session)
 
     setup_token = ""
@@ -143,7 +177,10 @@ def create_app() -> FastAPI:
     app.include_router(modules_router.router)
     app.include_router(confirmations_router.router)
     app.include_router(audit_router.router)
+    app.include_router(users_router.router)
+    app.include_router(sessions_router.router)
     app.include_router(settings_router.router)
+    app.include_router(backups_router.router)
 
     @app.get("/api", include_in_schema=False)
     async def api_root() -> dict:

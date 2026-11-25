@@ -21,6 +21,7 @@ from backend.core.db import get_session
 from backend.core.errors import AppError
 from backend.core.models import new_id, utcnow
 from backend.core.module_settings import get_setting
+from backend.core.runtime_settings import get_str as get_runtime_str
 from backend.core.security import AuthContext, require_permission
 
 from .ollama import chunk_text, cosine_similarity, embed_text
@@ -85,8 +86,9 @@ async def _ingest(context: ActionContext) -> dict[str, Any]:
         },
     )
 
+    base_url = await get_runtime_str(context.session, "ollama.base_url")
     for index, chunk in enumerate(chunks):
-        vector = await embed_text(chunk, str(model))
+        vector = await embed_text(chunk, str(model), base_url=base_url)
         await context.session.execute(
             text(
                 """
@@ -159,7 +161,7 @@ async def rag_info(
         "documents": documents,
         "chunks": chunks,
         "embedding_model": await get_setting(session, "rag", "embedding_model"),
-        "ollama_url": None,
+        "ollama_url": await get_runtime_str(session, "ollama.base_url"),
     }
 
 
@@ -278,7 +280,8 @@ async def search(
     model = await get_setting(session, "rag", "embedding_model") or "nomic-embed-text"
     default_top_k = await get_setting(session, "rag", "top_k") or 5
     top_k = body.top_k or max(1, min(int(default_top_k), 20))
-    query_vector = await embed_text(body.query, str(model))
+    base_url = await get_runtime_str(session, "ollama.base_url")
+    query_vector = await embed_text(body.query, str(model), base_url=base_url)
 
     rows = (
         await session.execute(

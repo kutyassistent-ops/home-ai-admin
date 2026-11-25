@@ -17,12 +17,17 @@ from backend.core.errors import AppError
 MAX_EMBEDDING_DIM = 8192
 
 
-async def embed_text(text: str, model: str) -> list[float]:
+async def embed_text(
+    text: str,
+    model: str,
+    *,
+    base_url: str | None = None,
+) -> list[float]:
     if not text.strip():
         raise AppError("RAG_EMPTY_TEXT", "Нельзя получить эмбеддинг пустого текста", 422)
     try:
         async with httpx.AsyncClient(
-            base_url=settings.ollama_base_url.rstrip("/"),
+            base_url=(base_url or settings.ollama_base_url).rstrip("/"),
             timeout=httpx.Timeout(60.0, connect=5.0),
             follow_redirects=False,
         ) as client:

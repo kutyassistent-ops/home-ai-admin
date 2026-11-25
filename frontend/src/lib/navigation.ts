@@ -5,6 +5,8 @@ import {
   LayoutDashboard,
   ListChecks,
   ScrollText,
+  Settings2,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -33,6 +35,14 @@ export const APP_NAV_ITEMS: AppNavItem[] = [
     keywords: ["modules", "настройки", "включить", "отключить"],
   },
   {
+    href: "/users",
+    label: "Пользователи",
+    description: "Учётные записи, роли и активные сессии",
+    icon: UsersRound,
+    permission: "users.manage",
+    keywords: ["users", "роли", "доступ", "сессии", "пароли"],
+  },
+  {
     href: "/confirmations",
     label: "Подтверждения",
     description: "Опасные действия, ожидающие решения",
@@ -47,5 +57,13 @@ export const APP_NAV_ITEMS: AppNavItem[] = [
     icon: ScrollText,
     permission: "audit.read",
     keywords: ["audit", "журнал", "логи", "события"],
+  },
+  {
+    href: "/settings",
+    label: "Настройки",
+    description: "Параметры приложения и резервные копии",
+    icon: Settings2,
+    permission: "settings.manage",
+    keywords: ["settings", "настройки", "бэкап", "backup", "ollama"],
   },
 ];

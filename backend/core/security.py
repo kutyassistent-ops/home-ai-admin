@@ -33,6 +33,7 @@ from .config import settings
 from .db import get_session
 from .errors import AppError, forbidden, unauthorized
 from .models import RolePermission, SessionModel, User, utcnow
+from .runtime_settings import get_int as get_runtime_int
 
 logger = logging.getLogger(__name__)
 
@@ -190,6 +191,7 @@ class SessionTokens:
     token: str
     csrf_token: str
     session_row: SessionModel
+    ttl_seconds: int
 
 
 async def create_session(
@@ -198,19 +200,26 @@ async def create_session(
     raw_token = pysecrets.token_urlsafe(48)
     csrf = csrf_token_for(raw_token)
     now = utcnow()
+    # Настройка читается из БД, поэтому срок можно менять без рестарта.
+    ttl_seconds = max(1, await get_runtime_int(session, "sessions.ttl_hours")) * 3600
     row = SessionModel(
         user_id=user.id,
         token_hash=token_hash(raw_token),
         csrf_token_hash=hashlib.sha256(csrf.encode("utf-8")).hexdigest(),
         created_at=now,
         last_seen_at=now,
-        expires_at=now + timedelta(hours=settings.session_ttl_hours),
+        expires_at=now + timedelta(seconds=ttl_seconds),
         ip_address=client_ip(request),
         user_agent=(request.headers.get("user-agent") or "")[:512] or None,
     )
     session.add(row)
     await session.flush()
-    return SessionTokens(token=raw_token, csrf_token=csrf, session_row=row)
+    return SessionTokens(
+        token=raw_token,
+        csrf_token=csrf,
+        session_row=row,
+        ttl_seconds=ttl_seconds,
+    )
 
 
 async def revoke_session(session: AsyncSession, session_id: str) -> None:
@@ -221,7 +230,8 @@ async def revoke_session(session: AsyncSession, session_id: str) -> None:
 
 async def revoke_user_sessions(
     session: AsyncSession, user_id: str, *, except_id: str | None = None
-) -> None:
+) -> int:
+    """Отзывает сессии пользователя и возвращает их количество."""
     rows = (
         await session.execute(
             select(SessionModel).where(
@@ -231,17 +241,20 @@ async def revoke_user_sessions(
         )
     ).scalars()
     now = utcnow()
+    revoked = 0
     for row in rows:
         if except_id and row.id == except_id:
             continue
         row.revoked_at = now
+        revoked += 1
+    return revoked
 
 
 def set_session_cookie(response: Response | StarletteResponse, tokens: SessionTokens) -> None:
     response.set_cookie(
         key=settings.session_cookie_name,
         value=tokens.token,
-        max_age=settings.session_ttl_hours * 3600,
+        max_age=tokens.ttl_seconds,
         httponly=True,
         secure=settings.session_cookie_secure,
         samesite="lax",
@@ -321,7 +334,8 @@ async def get_auth(
         raise _unauthorized("Сессия истекла")
 
     last_seen = as_utc(row.last_seen_at)
-    if now - last_seen > timedelta(hours=settings.session_idle_hours):
+    idle_hours = max(1, await get_runtime_int(session, "sessions.idle_hours"))
+    if now - last_seen > timedelta(hours=idle_hours):
         row.revoked_at = now
         await session.commit()
         raise _unauthorized("Сессия неактивна слишком долго")

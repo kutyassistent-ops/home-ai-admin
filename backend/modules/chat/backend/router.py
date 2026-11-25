@@ -20,12 +20,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.config import settings
 from backend.core.confirmations import ActionContext, create_confirmation, register_action
 from backend.core.db import get_session, session_scope
 from backend.core.errors import AppError
 from backend.core.models import Chat, Message, new_id, utcnow
 from backend.core.module_settings import get_setting
+from backend.core.runtime_settings import get_str as get_runtime_str
 from backend.core.security import AuthContext, require_permission
 
 router = APIRouter()
@@ -196,6 +196,7 @@ async def _stream_reply(
     *,
     chat_id: str,
     model: str,
+    base_url: str,
     system_prompt: str,
     history: list[dict[str, str]],
     thinking: bool = DEFAULT_THINKING,
@@ -218,7 +219,7 @@ async def _stream_reply(
 
     try:
         async with httpx.AsyncClient(
-            base_url=settings.ollama_base_url.rstrip("/"),
+            base_url=base_url.rstrip("/"),
             timeout=httpx.Timeout(300.0, connect=5.0),
             follow_redirects=False,
         ) as client, client.stream("POST", "/api/chat", json=payload) as response:
@@ -415,6 +416,7 @@ async def send_message(
     chat = await _get_owned_chat(session, chat_id, auth.user.id)
     model = str(await get_setting(session, "chat", "model") or "")
     system_prompt = str(await get_setting(session, "chat", "system_prompt") or "")
+    base_url = await get_runtime_str(session, "ollama.base_url")
     limit = await _history_limit(session)
     thinking = await _thinking_enabled(session)
 
@@ -451,6 +453,7 @@ async def send_message(
         _stream_reply(
             chat_id=chat_id,
             model=model,
+            base_url=base_url,
             system_prompt=system_prompt,
             history=history,
             thinking=thinking,

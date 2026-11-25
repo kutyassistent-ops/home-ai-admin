@@ -31,12 +31,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 
 from . import audit
-from .config import settings
 from .db import session_scope
 from .errors import AppError, conflict, forbidden
 from .events import events
 from .models import Confirmation, User, utcnow
 from .module_registry import registry
+from .runtime_settings import get_bool as get_runtime_bool
+from .runtime_settings import get_int as get_runtime_int
 from .security import AuthContext, as_utc
 
 logger = logging.getLogger(__name__)
@@ -189,7 +190,7 @@ async def create_confirmation(
 
     level = _resolve_level(spec.access_level, access_level)
     _, digest = canonical_payload(payload)
-    ttl = ttl_seconds or settings.confirmation_ttl_seconds
+    ttl = ttl_seconds or await get_runtime_int(session, "confirmations.ttl_seconds")
     ttl = max(30, min(int(ttl), 3600))
     now = utcnow()
     confirmation = Confirmation(
@@ -291,7 +292,10 @@ async def decide(
 
     if not auth.has_permission("confirmations.approve") and not _is_admin(auth):
         raise forbidden("Нет права подтверждать действия")
-    if not settings.allow_self_approval and row.requested_by == auth.user.id:
+    allow_self = await get_runtime_bool(
+        session, "confirmations.allow_self_approval"
+    )
+    if not allow_self and row.requested_by == auth.user.id:
         raise forbidden("Нельзя подтверждать собственный запрос")
 
     now = utcnow()

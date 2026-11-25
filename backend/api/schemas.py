@@ -6,9 +6,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+RoleName = Literal["admin", "operator", "viewer"]
 
 
 class StrictModel(BaseModel):
@@ -53,12 +55,34 @@ class SettingUpdateRequest(StrictModel):
     value: Any = None
 
 
+class UserCreateRequest(StrictModel):
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+    display_name: str | None = Field(default=None, max_length=128)
+    role: RoleName = "viewer"
+    must_change_password: bool = True
+
+
+class UserUpdateRequest(StrictModel):
+    display_name: str | None = Field(default=None, max_length=128)
+    role: RoleName | None = None
+    is_active: bool | None = None
+
+
+class PasswordResetRequest(StrictModel):
+    new_password: str = Field(min_length=1, max_length=256)
+    must_change_password: bool = True
+
+
 __all__ = [
     "ChangePasswordRequest",
     "ConfirmationCreateRequest",
     "DecisionRequest",
     "LoginRequest",
     "ModuleSettingsRequest",
+    "PasswordResetRequest",
     "SettingUpdateRequest",
     "SetupRequest",
+    "UserCreateRequest",
+    "UserUpdateRequest",
 ]
