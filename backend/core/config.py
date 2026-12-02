@@ -25,7 +25,11 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     # Пути. В Docker переопределяются через env.
+    # Встроенные модули поставляются вместе с приложением и лежат в git.
     modules_dir: Path = BACKEND_DIR / "modules"
+    # Установленные через UI модули: отдельный каталог в data/, который
+    # переживает обновление приложения и не попадает в git.
+    installed_modules_dir: Path = PROJECT_DIR / "data" / "modules"
     knowledge_dir: Path = PROJECT_DIR / "project"
 
     # БД. Путь абсолютный, чтобы запуск из backend/ и из корня проекта
@@ -65,7 +69,9 @@ class Settings(BaseSettings):
         enable_decoding=False,
     )
 
-    @field_validator("modules_dir", "knowledge_dir", mode="before")
+    @field_validator(
+        "modules_dir", "installed_modules_dir", "knowledge_dir", mode="before"
+    )
     @classmethod
     def _expand_path(cls, value: str | Path) -> Path:
         return Path(value).expanduser().resolve()

@@ -1,8 +1,8 @@
 {
   "id": "chat",
   "name": "Чат с ИИ",
-  "version": "0.1.1",
-  "description": "Диалог с локальной моделью Ollama. История хранится в SQLite.",
+  "version": "0.2.0",
+  "description": "Диалог с локальной моделью Ollama. Модель может читать данные подключённых модулей. История хранится в SQLite.",
   "author": "system",
   "icon": "message-square",
   "default_enabled": true,
@@ -14,9 +14,9 @@
     {
       "key": "model",
       "type": "string",
-      "default": "llama3.1:8b",
+      "default": "qwen3:8b",
       "label": "Модель Ollama",
-      "description": "Имя модели, например llama3.1:8b или qwen2.5:7b."
+      "description": "Имя модели, например qwen3:8b или llama3.1:8b."
     },
     {
       "key": "system_prompt",
@@ -37,6 +37,13 @@
       "default": false,
       "label": "Режим размышлений",
       "description": "Для qwen3: модель сначала тратит время на скрытые рассуждения. По умолчанию выключено, чтобы ответ начинался сразу."
+    },
+    {
+      "key": "use_module_tools",
+      "type": "boolean",
+      "default": true,
+      "label": "Доступ к данным модулей",
+      "description": "Разрешить модели вызывать инструменты чтения включённых модулей. Опасные действия недоступны: они по-прежнему требуют подтверждения."
     }
   ],
   "backend": {

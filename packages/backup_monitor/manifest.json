@@ -1,0 +1,41 @@
+{
+  "id": "backup_monitor",
+  "name": "Резервные копии",
+  "version": "0.1.0",
+  "description": "Мониторинг свежести и целостности резервных копий SQLite.",
+  "author": "local",
+  "icon": "database",
+  "default_enabled": true,
+  "sort_order": 70,
+  "permissions": ["backup_monitor.read"],
+  "dangerous_actions": [],
+  "dependencies": [],
+  "settings": [
+    {
+      "key": "stale_after_hours",
+      "type": "integer",
+      "default": 168,
+      "label": "Считать копию устаревшей через (часы)",
+      "description": "Порог предупреждения о возрасте последней копии. Сам модуль копии не создаёт."
+    }
+  ],
+  "backend": {
+    "routers": [
+      {
+        "module": "router",
+        "attribute": "router",
+        "prefix": "/api/backup_monitor",
+        "tags": ["backup_monitor"]
+      }
+    ],
+    "models": [],
+    "services": [],
+    "tools": [],
+    "migrations": ""
+  },
+  "frontend": {
+    "enabled": true,
+    "dir": "frontend",
+    "manifest": "manifest.json"
+  }
+}

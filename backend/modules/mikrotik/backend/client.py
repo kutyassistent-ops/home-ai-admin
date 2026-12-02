@@ -31,8 +31,22 @@ class RouterConfig:
 
 def validate_base_url(value: str) -> str:
     value = (value or "").strip().rstrip("/")
-    parsed = urlparse(value)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+    try:
+        parsed = urlparse(value)
+    except ValueError as exc:
+        raise AppError(
+            "MIKROTIK_INVALID_URL",
+            "Адрес RouterOS должен быть http(s) URL, например https://192.168.88.1",
+            422,
+        ) from exc
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
         raise AppError(
             "MIKROTIK_INVALID_URL",
             "Адрес RouterOS должен быть http(s) URL, например https://192.168.88.1",
@@ -130,6 +144,24 @@ class RouterOSClient:
             return []
         return [_interface_view(item) for item in data if isinstance(item, dict)]
 
+    async def dhcp_leases(self) -> list[dict[str, Any]]:
+        data = await self.request("GET", "/rest/ip/dhcp-server/lease")
+        if not isinstance(data, list):
+            return []
+        return [_dhcp_view(item) for item in data if isinstance(item, dict)]
+
+    async def firewall_filter(self) -> list[dict[str, Any]]:
+        data = await self.request("GET", "/rest/ip/firewall/filter")
+        if not isinstance(data, list):
+            return []
+        return [_firewall_view(item) for item in data if isinstance(item, dict)]
+
+    async def wireguard(self) -> list[dict[str, Any]]:
+        data = await self.request("GET", "/rest/interface/wireguard")
+        if not isinstance(data, list):
+            return []
+        return [_wireguard_view(item) for item in data if isinstance(item, dict)]
+
     async def reboot(self) -> None:
         await self.request("POST", "/rest/system/reboot")
 
@@ -143,8 +175,61 @@ def _interface_view(item: dict[str, Any]) -> dict[str, Any]:
         "comment": item.get("comment") or "",
         "mac_address": item.get("mac-address"),
         "mtu": item.get("mtu"),
-        "rx_byte": item.get("rx-byte"),
-        "tx_byte": item.get("tx-byte"),
+        "rx_byte": _counter(item.get("rx-byte")),
+        "tx_byte": _counter(item.get("tx-byte")),
+    }
+
+
+def _counter(value: Any) -> str | None:
+    try:
+        count = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return str(count) if count >= 0 else None
+
+
+def _bool(value: Any) -> bool:
+    return value == "true" or value is True
+
+
+def _dhcp_view(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "address": item.get("address"),
+        "mac_address": item.get("mac-address"),
+        "host_name": item.get("host-name") or "",
+        "server": item.get("server"),
+        "status": item.get("status"),
+        "comment": item.get("comment") or "",
+        "disabled": _bool(item.get("disabled")),
+        "dynamic": _bool(item.get("dynamic")),
+        "last_seen": item.get("last-seen"),
+    }
+
+
+def _firewall_view(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "chain": item.get("chain"),
+        "action": item.get("action"),
+        "protocol": item.get("protocol"),
+        "src_address": item.get("src-address"),
+        "dst_address": item.get("dst-address"),
+        "dst_port": item.get("dst-port"),
+        "in_interface": item.get("in-interface"),
+        "comment": item.get("comment") or "",
+        "disabled": _bool(item.get("disabled")),
+        "bytes": item.get("bytes"),
+        "packets": item.get("packets"),
+    }
+
+
+def _wireguard_view(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "name": item.get("name"),
+        "listen_port": item.get("listen-port"),
+        "public_key": item.get("public-key"),
+        "running": _bool(item.get("running")),
+        "disabled": _bool(item.get("disabled")),
+        "comment": item.get("comment") or "",
     }
 
 

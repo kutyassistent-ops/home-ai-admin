@@ -17,6 +17,7 @@ import * as React from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { CommandPalette } from "@/components/CommandPalette";
 import { ModuleIcon, useModuleRegistry } from "@/components/ModuleRegistry";
+import { NotificationsBell } from "@/components/NotificationsBell";
 import { usePendingConfirmations } from "@/components/PendingConfirmationsProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { APP_NAV_ITEMS, type AppNavItem } from "@/lib/navigation";
@@ -400,6 +401,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="ml-auto flex items-center gap-1.5">
+              <NotificationsBell />
+
               {canReadConfirmations ? (
                 <Link
                   href="/confirmations"

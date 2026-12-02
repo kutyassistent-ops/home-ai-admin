@@ -19,8 +19,9 @@ COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 
 COPY backend ./backend
-# Fallback-бандлы модулей, если frontend собирается отдельно.
-COPY frontend/public/module-assets ./frontend/public/module-assets
+# Бандлы встроенных модулей лежат в backend/modules/*/frontend/dist
+# и попадают в образ вместе с backend. Установленные модули живут
+# в /app/data/modules (volume ./data).
 
 RUN mkdir -p /app/data \
     && useradd --create-home --uid 10001 appuser \

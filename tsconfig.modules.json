@@ -18,6 +18,8 @@
   },
   "include": [
     "frontend/src/types/global.d.ts",
-    "backend/modules/*/frontend/src/**/*.tsx"
+    "backend/modules/*/frontend/src/**/*.tsx",
+    "data/modules/*/frontend/src/**/*.tsx",
+    "packages/*/frontend/src/**/*.tsx"
   ]
 }

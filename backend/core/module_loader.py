@@ -14,11 +14,12 @@ from __future__ import annotations
 import hashlib
 import heapq
 import importlib
+import inspect
 import logging
 import sqlite3
 import sys
 import types
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,7 @@ from .manifest import (
 from .models import Module, ModuleMigration, ModuleSetting, utcnow
 from .module_registry import LoadedModule, ModuleRegistry
 from .module_registry import registry as global_registry
+from .module_tools import validate_module_tool
 from .security import require_authenticated
 
 logger = logging.getLogger(__name__)
@@ -54,6 +56,7 @@ class _Candidate:
     frontend: Any | None = None
     state: str = "discovered"
     error: str | None = None
+    source: str = "builtin"
 
 
 def _ensure_namespace() -> None:
@@ -104,8 +107,18 @@ class ModuleLoader:
         modules_dir: Path | None = None,
         *,
         registry: ModuleRegistry | None = None,
+        installed_dir: Path | None = None,
     ) -> None:
+        explicit_root = modules_dir is not None
         self.modules_dir = (modules_dir or settings.modules_dir).resolve()
+        if installed_dir is not None:
+            self.installed_dir: Path | None = installed_dir.resolve()
+        elif explicit_root:
+            # Тесты передают собственный корень: не подмешиваем реальные
+            # установленные модули из data/modules.
+            self.installed_dir = None
+        else:
+            self.installed_dir = settings.installed_modules_dir.resolve()
         self.registry = registry if registry is not None else global_registry
         self._loaded = False
 
@@ -134,6 +147,7 @@ class ModuleLoader:
                 enabled=False,
                 state=candidate.state,
                 error=candidate.error,
+                source=candidate.source,
             )
 
             if candidate.state == "active":
@@ -145,6 +159,8 @@ class ModuleLoader:
                     module.error = self._format_import_error(exc)
 
             self.registry.register(module)
+
+        self._check_tool_conflicts()
 
         # Сохраняем в БД и применяем миграции. Ошибка БД здесь фатальна:
         # без реестра модулей приложение работать не должно.
@@ -201,6 +217,42 @@ class ModuleLoader:
                 )
                 mounted += 1
         logger.info("Смонтировано роутеров модулей: %d", mounted)
+
+    async def start_services(self) -> None:
+        """Запускает необязательные хуки start() у backend.services.
+
+        Сервисы запускаются и для выключенных модулей: иначе включение
+        через UI не заработало бы без рестарта. Каждый фоновый цикл сам
+        проверяет registry.is_available(module_id). Хук должен быть
+        идемпотентным: повторный start не создаёт вторую задачу.
+        """
+        for module in self.registry.all():
+            if module.state == "error":
+                continue
+            for service in module.services:
+                hook = getattr(service, "start", None)
+                if hook is None:
+                    continue
+                try:
+                    result = hook()
+                    if inspect.isawaitable(result):
+                        await result
+                except Exception:
+                    logger.exception("Ошибка запуска сервиса модуля %s", module.id)
+
+    async def stop_services(self) -> None:
+        """Останавливает сервисы в обратном порядке, не мешая shutdown."""
+        for module in reversed(self.registry.all()):
+            for service in reversed(module.services):
+                hook = getattr(service, "stop", None)
+                if hook is None:
+                    continue
+                try:
+                    result = hook()
+                    if inspect.isawaitable(result):
+                        await result
+                except Exception:
+                    logger.exception("Ошибка остановки сервиса модуля %s", module.id)
 
     async def set_enabled(self, module_id: str, enabled: bool) -> LoadedModule:
         """Горячее включение/выключение с сохранением в БД."""
@@ -277,54 +329,81 @@ class ModuleLoader:
             )
         )
 
+    def _module_roots(self) -> list[tuple[Path, str]]:
+        """Каталоги модулей: встроенные и установленные через UI."""
+        roots: list[tuple[Path, str]] = [(self.modules_dir, "builtin")]
+        installed = self.installed_dir
+        if installed is None or installed == self.modules_dir:
+            return roots
+        # Один корень не должен сканироваться дважды.
+        if self.modules_dir in installed.parents or installed in self.modules_dir.parents:
+            return roots
+        roots.append((installed, "installed"))
+        return roots
+
     def _discover(self) -> list[_Candidate]:
         candidates: list[_Candidate] = []
-        if not self.modules_dir.is_dir():
-            logger.warning("Каталог модулей не найден: %s", self.modules_dir)
-            return candidates
+        seen: dict[str, Path] = {}
 
-        for path in sorted(self.modules_dir.iterdir(), key=lambda item: item.name):
-            if not path.is_dir() or path.name.startswith((".", "_")):
-                continue
-            if path.name == "core":
-                # Ядро встроено; папка core не должна дублировать его.
-                logger.warning("Каталог modules/core игнорируется")
-                continue
-            try:
-                manifest = load_manifest(path)
-                frontend = load_frontend_manifest(path, manifest)
-            except ManifestError as exc:
-                logger.error("Модуль %s: %s", path.name, exc)
-                self.registry.add_error(path.name, str(exc))
-                continue
-            except Exception as exc:  # непредвиденная ошибка чтения
-                logger.exception("Модуль %s: ошибка чтения манифеста", path.name)
-                self.registry.add_error(path.name, str(exc))
+        for root, source in self._module_roots():
+            if not root.is_dir():
+                if source == "builtin":
+                    logger.warning("Каталог модулей не найден: %s", root)
                 continue
 
-            if manifest.min_app_version and compare_semver(
-                settings.app_version, manifest.min_app_version
-            ) < 0:
-                logger.error(
-                    "Модуль %s требует приложение >= %s (сейчас %s)",
-                    manifest.id,
-                    manifest.min_app_version,
-                    settings.app_version,
-                )
-                self.registry.add_error(
-                    manifest.id,
-                    f"Требуется версия приложения >= {manifest.min_app_version}",
-                )
-                continue
+            for path in sorted(root.iterdir(), key=lambda item: item.name):
+                if not path.is_dir() or path.name.startswith((".", "_")):
+                    continue
+                if path.name == "core":
+                    # Ядро встроено; папка core не должна дублировать его.
+                    logger.warning("Каталог modules/core игнорируется")
+                    continue
+                try:
+                    manifest = load_manifest(path)
+                    frontend = load_frontend_manifest(path, manifest)
+                except ManifestError as exc:
+                    logger.error("Модуль %s: %s", path.name, exc)
+                    self.registry.add_error(path.name, str(exc))
+                    continue
+                except Exception as exc:  # непредвиденная ошибка чтения
+                    logger.exception("Модуль %s: ошибка чтения манифеста", path.name)
+                    self.registry.add_error(path.name, str(exc))
+                    continue
 
-            candidates.append(
-                _Candidate(
-                    path=path,
-                    manifest=manifest,
-                    frontend=frontend,
-                    state="active",
+                if manifest.id in seen:
+                    message = (
+                        f"Дубликат id {manifest.id!r}: {path} "
+                        f"(уже загружен из {seen[manifest.id]})"
+                    )
+                    logger.error(message)
+                    self.registry.add_error(manifest.id, message)
+                    continue
+                seen[manifest.id] = path
+
+                if manifest.min_app_version and compare_semver(
+                    settings.app_version, manifest.min_app_version
+                ) < 0:
+                    logger.error(
+                        "Модуль %s требует приложение >= %s (сейчас %s)",
+                        manifest.id,
+                        manifest.min_app_version,
+                        settings.app_version,
+                    )
+                    self.registry.add_error(
+                        manifest.id,
+                        f"Требуется версия приложения >= {manifest.min_app_version}",
+                    )
+                    continue
+
+                candidates.append(
+                    _Candidate(
+                        path=path,
+                        manifest=manifest,
+                        frontend=frontend,
+                        state="active",
+                        source=source,
+                    )
                 )
-            )
 
         # Проверяем отсутствующие зависимости и конфликты префиксов.
         known = {item.manifest.id for item in candidates}
@@ -430,8 +509,33 @@ class ModuleLoader:
         backend = module.manifest.backend
         # Модели и сервисы импортируются до роутеров: роутеры могут
         # рассчитывать на зарегистрированные обработчики и модели.
-        for submodule in [*backend.models, *backend.services]:
+        for submodule in backend.models:
             importlib.import_module(f"{package_name}.{submodule}")
+
+        for submodule in backend.services:
+            imported = importlib.import_module(f"{package_name}.{submodule}")
+            module.services.append(imported)
+
+        for submodule in backend.tools:
+            imported = importlib.import_module(f"{package_name}.{submodule}")
+            declarations = getattr(imported, "TOOLS", None)
+            if not isinstance(declarations, (list, tuple)):
+                raise ManifestError(
+                    f"В {submodule}.py нет списка TOOLS: list[ModuleTool]"
+                )
+            seen = {tool.name for tool in module.tools}
+            for declaration in declarations:
+                try:
+                    validate_module_tool(
+                        module_id=module.id,
+                        permissions=module.manifest.permissions,
+                        tool=declaration,
+                        seen=seen,
+                    )
+                except ValueError as exc:
+                    raise ManifestError(str(exc)) from exc
+                seen.add(declaration.name)
+                module.tools.append(replace(declaration, module_id=module.id))
 
         for spec in backend.routers:
             imported = importlib.import_module(f"{package_name}.{spec.module}")
@@ -453,6 +557,32 @@ class ModuleLoader:
         if isinstance(exc, ManifestError):
             return str(exc)
         return f"{type(exc).__name__}: {exc}"
+
+    def _check_tool_conflicts(self) -> None:
+        """Не даёт двум модулям объявить инструмент с одним именем.
+
+        Имена начинаются с id модуля, но id бывают вложенными
+        (``foo`` и ``foo_bar``), поэтому проверка нужна после импорта.
+        """
+        owners: dict[str, str] = {}
+        for module in self.registry.all():
+            if module.state != "active":
+                continue
+            for tool in module.tools:
+                owner = owners.get(tool.name)
+                if owner is not None and owner != module.id:
+                    module.state = "error"
+                    module.error = (
+                        f"Инструмент {tool.name!r} уже объявлен модулем {owner}"
+                    )
+                    logger.error(
+                        "Модуль %s: инструмент %s уже объявлен модулем %s",
+                        module.id,
+                        tool.name,
+                        owner,
+                    )
+                    break
+                owners[tool.name] = module.id
 
     # -- база данных --------------------------------------------------------
 

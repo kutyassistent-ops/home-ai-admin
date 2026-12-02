@@ -32,7 +32,7 @@ def test_username_normalization_and_validation() -> None:
 
 
 def test_password_policy() -> None:
-    validate_password("CorrectHorseBatteryStaple!", "admin")
+    validate_password("TestOnly-Password-9f3c2a!", "admin")
 
     with pytest.raises(AppError):
         validate_password("short", "admin")
@@ -43,9 +43,9 @@ def test_password_policy() -> None:
 
 
 def test_password_hash_roundtrip() -> None:
-    password_hash = hash_password("CorrectHorseBatteryStaple!")
-    assert password_hash != "CorrectHorseBatteryStaple!"
-    assert verify_password("CorrectHorseBatteryStaple!", password_hash) is True
+    password_hash = hash_password("TestOnly-Password-9f3c2a!")
+    assert password_hash != "TestOnly-Password-9f3c2a!"
+    assert verify_password("TestOnly-Password-9f3c2a!", password_hash) is True
     assert verify_password("wrong-password", password_hash) is False
     assert verify_password("whatever", "not-a-hash") is False
 

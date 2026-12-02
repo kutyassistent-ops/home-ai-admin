@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from sqlalchemy import event
+from sqlalchemy import event, inspect
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -83,6 +83,8 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "rag.write",
         "hosts.read",
         "hosts.execute",
+        "uptime.read",
+        "uptime.check",
         "mikrotik.read",
         "adguard.read",
         "confirmations.request",
@@ -93,6 +95,7 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "chat.read",
         "rag.read",
         "hosts.read",
+        "uptime.read",
         "mikrotik.read",
         "adguard.read",
     ),
@@ -115,7 +118,24 @@ async def init_db() -> None:
     """Создаёт таблицы, триггеры и базовые записи."""
     _ensure_sqlite_parent_dir()
     async with engine.begin() as conn:
+        notification_reads_existed = await conn.run_sync(
+            lambda sync_conn: inspect(sync_conn).has_table("notification_reads")
+        )
         await conn.run_sync(Base.metadata.create_all)
+        if not notification_reads_existed:
+            # Переносим прежнюю общую отметку прочтения в личные состояния
+            # уже существующих пользователей. Новые события сразу пишутся
+            # только в notification_reads.
+            await conn.exec_driver_sql(
+                """
+                INSERT INTO notification_reads
+                    (notification_id, user_id, read_at, dismissed_at)
+                SELECT n.id, u.id, n.read_at, NULL
+                FROM notifications AS n
+                CROSS JOIN users AS u
+                WHERE n.read_at IS NOT NULL
+                """
+            )
         for statement in AUDIT_TRIGGERS:
             await conn.exec_driver_sql(statement)
 

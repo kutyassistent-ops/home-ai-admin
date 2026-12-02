@@ -8,13 +8,16 @@ import {
   Loader2,
   Lock,
   Play,
+  Plus,
   Power,
   RefreshCw,
   Settings2,
+  Trash2,
 } from "lucide-react";
 import * as React from "react";
 
 import { useAuth } from "@/components/AuthProvider";
+import { ModuleInstallDialog } from "@/components/ModuleInstallDialog";
 import { ModuleIcon, useModuleRegistry } from "@/components/ModuleRegistry";
 import { ModuleSettingsDialog } from "@/components/ModuleSettingsDialog";
 import { apiRequest } from "@/lib/api";
@@ -45,8 +48,15 @@ function StateBadge({ module }: { module: ModuleInfo }) {
 
 export default function ModulesPage() {
   const auth = useAuth();
-  const { modules, discoveryErrors, loading, error, refresh } =
-    useModuleRegistry();
+  const {
+    modules,
+    discoveryErrors,
+    restartRequired,
+    pendingRestart,
+    loading,
+    error,
+    refresh,
+  } = useModuleRegistry();
   const canManage = auth.hasPermission("modules.manage");
 
   const [busyId, setBusyId] = React.useState<string | null>(null);
@@ -54,6 +64,7 @@ export default function ModulesPage() {
   const [requests, setRequests] = React.useState<Record<string, string>>({});
   const [settingsModule, setSettingsModule] =
     React.useState<ModuleInfo | null>(null);
+  const [installOpen, setInstallOpen] = React.useState(false);
 
   async function toggle(module: ModuleInfo) {
     if (!canManage) return;
@@ -84,6 +95,35 @@ export default function ModulesPage() {
     }
   }
 
+  async function uninstall(module: ModuleInfo) {
+    if (!canManage) return;
+    if (
+      !window.confirm(
+        `Удалить модуль «${module.name}»? Каталог будет перемещён в ` +
+          `data/modules/.trash, API модуля сразу закроется. Для полной ` +
+          `выгрузки кода перезапустите backend.`,
+      )
+    ) {
+      return;
+    }
+    setBusyId(module.id);
+    setActionError(null);
+    try {
+      const confirmation = await apiRequest<{ id: string; status: string }>(
+        `/api/modules/${module.id}/uninstall`,
+        { method: "POST", json: {} },
+      );
+      setRequests((current) => ({ ...current, [module.id]: confirmation.id }));
+      notifyConfirmationsChanged();
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error ? cause.message : "Не удалось создать запрос",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -94,14 +134,26 @@ export default function ModulesPage() {
             загружается при старте приложения.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refresh()}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-white dark:border-slate-700 dark:hover:bg-slate-900"
-        >
-          <RefreshCw size={15} aria-hidden="true" />
-          Обновить
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canManage ? (
+            <button
+              type="button"
+              onClick={() => setInstallOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+            >
+              <Plus size={15} aria-hidden="true" />
+              Добавить модуль
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-white dark:border-slate-700 dark:hover:bg-slate-900"
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+            Обновить
+          </button>
+        </div>
       </header>
 
       {error ? (
@@ -112,6 +164,22 @@ export default function ModulesPage() {
       {actionError ? (
         <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
           {actionError}
+        </div>
+      ) : null}
+
+      {restartRequired ? (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <div className="font-semibold">Требуется перезапуск backend</div>
+          <p className="mt-1">
+            Изменения в каталоге модулей вступят в силу только после
+            перезапуска. Включение и выключение уже загруженных модулей
+            работает без рестарта.
+          </p>
+          {pendingRestart?.module_id ? (
+            <p className="mt-2 font-mono text-xs">
+              {pendingRestart.action}: {pendingRestart.module_id}
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -157,6 +225,11 @@ export default function ModulesPage() {
                       {module.is_core ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">
                           <Lock size={11} aria-hidden="true" /> Ядро
+                        </span>
+                      ) : null}
+                      {module.source === "installed" ? (
+                        <span className="rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-200">
+                          Установлен
                         </span>
                       ) : null}
                     </div>
@@ -243,6 +316,18 @@ export default function ModulesPage() {
                     {module.enabled ? "Отключить" : "Включить"}
                   </button>
                 ) : null}
+
+                {canManage && module.source === "installed" ? (
+                  <button
+                    type="button"
+                    disabled={busyId === module.id}
+                    onClick={() => void uninstall(module)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                    Удалить
+                  </button>
+                ) : null}
               </div>
             </article>
           );
@@ -251,8 +336,8 @@ export default function ModulesPage() {
 
       {!loading && modules.length === 0 && !error ? (
         <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700">
-          Модули не найдены. Добавьте каталог в backend/modules и перезапустите
-          приложение.
+          Модули не найдены. Нажмите «Добавить модуль», чтобы установить ZIP
+          или создать шаблон.
         </div>
       ) : null}
 
@@ -261,6 +346,13 @@ export default function ModulesPage() {
           module={settingsModule}
           onClose={() => setSettingsModule(null)}
           onSaved={() => void refresh({ silent: true })}
+        />
+      ) : null}
+
+      {installOpen ? (
+        <ModuleInstallDialog
+          onClose={() => setInstallOpen(false)}
+          onChanged={() => void refresh({ silent: true })}
         />
       ) : null}
     </div>

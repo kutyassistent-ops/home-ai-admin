@@ -1,0 +1,10 @@
+{
+  "id": "uptime",
+  "tab": {
+    "id": "uptime",
+    "title": "Мониторинг",
+    "icon": "activity",
+    "order": 45
+  },
+  "entry": "index.js"
+}

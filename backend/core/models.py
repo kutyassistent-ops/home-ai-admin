@@ -533,6 +533,60 @@ class Setting(Base):
     )
 
 
+class Notification(Base):
+    """Локальное уведомление для панели.
+
+    Хранится в SQLite, чтобы события не терялись при перезапуске.
+    Индивидуальные отметки пользователей хранятся в NotificationRead.
+    """
+
+    __tablename__ = "notifications"
+    __table_args__ = (
+        CheckConstraint(
+            "level IN ('info', 'success', 'warning', 'error')",
+            name="level_valid",
+        ),
+        Index("ix_notifications_created", "created_at"),
+        Index("ix_notifications_read", "read_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    level: Mapped[str] = mapped_column(String(16), nullable=False, default="info")
+    module_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # Legacy-поле сохраняется для миграции старого общего read-state.
+    read_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class NotificationRead(Base):
+    """Личное состояние уведомления для одного пользователя."""
+
+    __tablename__ = "notification_reads"
+    __table_args__ = (
+        Index("ix_notification_reads_user_read", "user_id", "read_at"),
+        Index("ix_notification_reads_user_dismissed", "user_id", "dismissed_at"),
+    )
+
+    notification_id: Mapped[int] = mapped_column(
+        ForeignKey("notifications.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    read_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    dismissed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
 class AuditLog(Base):
     """Неизменяемый журнал действий.
 
@@ -592,6 +646,7 @@ __all__ = [
     "Module",
     "ModuleMigration",
     "ModuleSetting",
+    "Notification",
     "RolePermission",
     "Secret",
     "SessionModel",

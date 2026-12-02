@@ -18,8 +18,10 @@ import * as React from "react";
 import * as ReactDOM from "react-dom";
 import * as ReactJSXRuntime from "react/jsx-runtime";
 import {
+  Activity,
   AlertTriangle,
   Box,
+  Container,
   Cpu,
   Database,
   Loader2,
@@ -42,6 +44,7 @@ import type {
   ModuleInfo,
   ModulesResponse,
   ModuleTab,
+  PendingRestart,
 } from "../lib/module-types";
 
 const MODULE_ASSET_RE =
@@ -56,7 +59,9 @@ if (typeof window !== "undefined") {
 installModuleRuntime();
 
 const ICONS: Record<string, LucideIcon> = {
+  activity: Activity,
   box: Box,
+  container: Container,
   cpu: Cpu,
   database: Database,
   "message-square": MessageSquare,
@@ -89,6 +94,8 @@ export interface ModuleRegistryState {
   modules: ModuleInfo[];
   tabs: ModuleTab[];
   discoveryErrors: Array<{ id: string; error: string }>;
+  restartRequired: boolean;
+  pendingRestart: PendingRestart | null;
   loading: boolean;
   error: string | null;
   lastLoadedAt: number | null;
@@ -117,6 +124,9 @@ export function ModuleRegistryProvider({
   const [discoveryErrors, setDiscoveryErrors] = React.useState<
     Array<{ id: string; error: string }>
   >([]);
+  const [restartRequired, setRestartRequired] = React.useState(false);
+  const [pendingRestart, setPendingRestart] =
+    React.useState<PendingRestart | null>(null);
   const [loading, setLoading] = React.useState(initialModules === undefined);
   const [error, setError] = React.useState<string | null>(null);
   const [lastLoadedAt, setLastLoadedAt] = React.useState<number | null>(null);
@@ -131,6 +141,8 @@ export function ModuleRegistryProvider({
         if (seq !== requestSeq.current) return;
         setModules(data.modules);
         setDiscoveryErrors(data.discovery_errors ?? []);
+        setRestartRequired(data.restart_required ?? false);
+        setPendingRestart(data.pending_restart ?? null);
         setError(null);
         setLastLoadedAt(Date.now());
       } catch (cause) {
@@ -192,6 +204,8 @@ export function ModuleRegistryProvider({
       modules,
       tabs,
       discoveryErrors,
+      restartRequired,
+      pendingRestart,
       loading,
       error,
       lastLoadedAt,
@@ -202,6 +216,8 @@ export function ModuleRegistryProvider({
       modules,
       tabs,
       discoveryErrors,
+      restartRequired,
+      pendingRestart,
       loading,
       error,
       lastLoadedAt,

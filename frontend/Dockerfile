@@ -10,7 +10,8 @@ COPY frontend/package.json frontend/package-lock.json ./frontend/
 RUN cd frontend && npm ci --no-audit --no-fund
 
 COPY frontend ./frontend
-# build-modules.mjs собирает ESM-бандлы из backend/modules/*/frontend.
+# build-modules.mjs читает backend/modules/*/frontend и пишет dist рядом
+# с модулем. Бандлы отдаёт backend, поэтому в runner их копировать не нужно.
 COPY backend/modules ./backend/modules
 
 ARG API_INTERNAL_URL=http://127.0.0.1:8000

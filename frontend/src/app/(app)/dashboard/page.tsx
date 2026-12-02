@@ -392,14 +392,26 @@ export default function DashboardPage() {
         />
         <StatCard
           label="Модули"
-          value={`${modulesEnabled} / ${modulesTotal}`}
+          value={
+            modulesLoading && modules.length === 0
+              ? "… / …"
+              : `${modulesEnabled} / ${modulesTotal}`
+          }
           hint={
-            moduleErrors > 0
-              ? `${moduleErrors} с ошибкой`
-              : "Все доступные модули"
+            modulesLoading && modules.length === 0
+              ? "Загрузка списка модулей…"
+              : moduleErrors > 0
+                ? `${moduleErrors} с ошибкой`
+                : "Все доступные модули"
           }
           icon={Cpu}
-          tone={moduleErrors > 0 ? "warn" : "ok"}
+          tone={
+            modulesLoading && modules.length === 0
+              ? "neutral"
+              : moduleErrors > 0
+                ? "warn"
+                : "ok"
+          }
           href="/modules"
         />
         {canViewConfirmations ? (

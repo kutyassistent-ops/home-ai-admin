@@ -4,8 +4,10 @@ import {
   Cpu,
   LayoutDashboard,
   ListChecks,
+  Network,
   ScrollText,
   Settings2,
+  Stethoscope,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -35,6 +37,13 @@ export const APP_NAV_ITEMS: AppNavItem[] = [
     keywords: ["modules", "настройки", "включить", "отключить"],
   },
   {
+    href: "/network",
+    label: "Сеть",
+    description: "DHCP-устройства, серверы и состояние мониторинга",
+    icon: Network,
+    keywords: ["network", "mikrotik", "dhcp", "устройства", "сеть"],
+  },
+  {
     href: "/users",
     label: "Пользователи",
     description: "Учётные записи, роли и активные сессии",
@@ -57,6 +66,14 @@ export const APP_NAV_ITEMS: AppNavItem[] = [
     icon: ScrollText,
     permission: "audit.read",
     keywords: ["audit", "журнал", "логи", "события"],
+  },
+  {
+    href: "/diagnostics",
+    label: "Диагностика",
+    description: "Проверка SQLite, Ollama и подключённых модулей",
+    icon: Stethoscope,
+    permission: "settings.manage",
+    keywords: ["health", "ошибки", "проверка", "самодиагностика"],
   },
   {
     href: "/settings",

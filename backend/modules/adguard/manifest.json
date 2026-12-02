@@ -1,8 +1,8 @@
 {
   "id": "adguard",
   "name": "AdGuard Home",
-  "version": "0.1.0",
-  "description": "Статистика DNS-фильтра и управление защитой AdGuard Home через локальный API. Включение и выключение — через подтверждение.",
+  "version": "0.3.0",
+  "description": "Статистика и журнал DNS-запросов AdGuard Home; переключение защиты — через подтверждение.",
   "author": "system",
   "icon": "shield",
   "default_enabled": true,
@@ -54,6 +54,7 @@
     ],
     "models": [],
     "services": ["client"],
+    "tools": ["tools"],
     "migrations": ""
   },
   "frontend": {

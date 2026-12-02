@@ -4,49 +4,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.confirmations import ActionContext, create_confirmation, register_action
 from backend.core.db import get_session
+from backend.core.errors import AppError
 from backend.core.module_settings import get_setting
 from backend.core.security import AuthContext, require_permission
 
-from .client import AdGuardClient, load_config
+from .client import AdGuardClient, load_config, normalize_top, validate_base_url
 
 router = APIRouter()
-
-
-def normalize_top(items: Any, *, limit: int = 10) -> list[dict[str, Any]]:
-    """Приводит top-списки AdGuard к стабильному виду {name, count}.
-
-    AdGuard Home отдаёт элементы как {"example.com": 42}, но некоторые
-    версии и MCP-адаптеры используют {"domain_or_ip": "...", "count": 42}.
-    Поддерживаем оба варианта, чтобы интерфейс не зависел от версии.
-    """
-    result: list[dict[str, Any]] = []
-    if not isinstance(items, list):
-        return result
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        if "domain_or_ip" in item:
-            name = item.get("domain_or_ip")
-            raw_count = item.get("count", 0)
-        else:
-            first = next(iter(item.items()), (None, 0))
-            name, raw_count = first
-        if not name:
-            continue
-        try:
-            count = max(0, int(raw_count))
-        except (TypeError, ValueError):
-            count = 0
-        result.append({"name": str(name), "count": count})
-        if len(result) >= limit:
-            break
-    return result
 
 
 class ProtectionRequest(BaseModel):
@@ -59,6 +29,20 @@ async def _set_protection(context: ActionContext) -> dict[str, Any]:
     body = ProtectionRequest.model_validate(context.payload)
     config = await load_config(context.session)
     await AdGuardClient(config).set_protection(body.enabled)
+    from backend.core import notifications
+
+    await notifications.push(
+        context.session,
+        module_id="adguard",
+        level="warning" if not body.enabled else "success",
+        title=(
+            "Защита AdGuard Home выключена"
+            if not body.enabled
+            else "Защита AdGuard Home включена"
+        ),
+        body=f"DNS-фильтрация на {config.base_url} "
+        + ("остановлена" if not body.enabled else "работает"),
+    )
     return {"enabled": body.enabled, "base_url": config.base_url}
 
 
@@ -78,7 +62,12 @@ async def adguard_info(
     auth: AuthContext = Depends(require_permission("adguard.read", module_id="adguard")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    base_url = await get_setting(session, "adguard", "base_url")
+    raw_base_url = await get_setting(session, "adguard", "base_url") or ""
+    try:
+        base_url = validate_base_url(raw_base_url)
+    except AppError:
+        # /info must not echo malformed URLs that may contain pasted secrets.
+        base_url = ""
     password = await get_setting(session, "adguard", "password")
     return {
         "module": "adguard",
@@ -148,6 +137,21 @@ async def adguard_filters(
             if isinstance(item, dict)
         ],
     }
+
+
+@router.get("/querylog")
+async def adguard_query_log(
+    limit: int = Query(default=50, ge=1, le=100),
+    search: str | None = Query(default=None, max_length=253),
+    auth: AuthContext = Depends(require_permission("adguard.read", module_id="adguard")),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Return only a bounded, normalized view of recent DNS activity."""
+    items = await AdGuardClient(await load_config(session)).query_log(
+        limit=limit,
+        search=search,
+    )
+    return {"items": items, "count": len(items), "search": (search or "").strip()}
 
 
 @router.post("/protection", status_code=202)

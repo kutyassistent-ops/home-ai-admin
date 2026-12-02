@@ -1,0 +1,10 @@
+{
+  "id": "backup_monitor",
+  "tab": {
+    "id": "backup_monitor",
+    "title": "Резервные копии",
+    "icon": "database",
+    "order": 70
+  },
+  "entry": "index.js"
+}

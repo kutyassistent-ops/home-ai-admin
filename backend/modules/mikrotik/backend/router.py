@@ -13,10 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.confirmations import ActionContext, create_confirmation, register_action
 from backend.core.db import get_session
+from backend.core.errors import AppError
 from backend.core.module_settings import get_setting
 from backend.core.security import AuthContext, require_permission
 
-from .client import RouterOSClient, load_config
+from .client import RouterOSClient, load_config, validate_base_url
 
 router = APIRouter()
 
@@ -44,13 +45,20 @@ async def mikrotik_info(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     password = await get_setting(session, "mikrotik", "password")
+    username = await get_setting(session, "mikrotik", "username")
+    raw_base_url = await get_setting(session, "mikrotik", "base_url") or ""
+    try:
+        base_url = validate_base_url(raw_base_url)
+    except AppError:
+        # /info must not echo malformed URLs that may contain pasted secrets.
+        base_url = ""
     return {
         "module": "mikrotik",
         "user": auth.user.username,
-        "base_url": await get_setting(session, "mikrotik", "base_url"),
-        "username": await get_setting(session, "mikrotik", "username"),
+        "base_url": base_url,
+        "username": username,
         "verify_tls": bool(await get_setting(session, "mikrotik", "verify_tls")),
-        "configured": bool(password),
+        "configured": bool(base_url and username and password),
     }
 
 
@@ -82,6 +90,33 @@ async def mikrotik_interfaces(
 ) -> dict:
     config = await load_config(session)
     return {"interfaces": await RouterOSClient(config).interfaces()}
+
+
+@router.get("/dhcp/leases")
+async def mikrotik_dhcp_leases(
+    auth: AuthContext = Depends(require_permission("mikrotik.read", module_id="mikrotik")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    config = await load_config(session)
+    return {"leases": await RouterOSClient(config).dhcp_leases()}
+
+
+@router.get("/firewall")
+async def mikrotik_firewall(
+    auth: AuthContext = Depends(require_permission("mikrotik.read", module_id="mikrotik")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    config = await load_config(session)
+    return {"rules": await RouterOSClient(config).firewall_filter()}
+
+
+@router.get("/wireguard")
+async def mikrotik_wireguard(
+    auth: AuthContext = Depends(require_permission("mikrotik.read", module_id="mikrotik")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    config = await load_config(session)
+    return {"interfaces": await RouterOSClient(config).wireguard()}
 
 
 @router.post("/reboot", status_code=202)

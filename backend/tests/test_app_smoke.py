@@ -25,7 +25,7 @@ def test_app_smoke() -> None:
             json={
                 "setup_token": "test-setup-token",
                 "username": "admin",
-                "password": "CorrectHorseBatteryStaple!",
+                "password": "TestOnly-Password-9f3c2a!",
             },
         )
         assert setup.status_code == 201, setup.text
@@ -34,12 +34,23 @@ def test_app_smoke() -> None:
 
         modules = client.get("/api/modules").json()["modules"]
         by_id = {item["id"]: item for item in modules}
-        for module_id in ("core", "chat", "rag", "hosts", "mikrotik", "adguard"):
+        for module_id in (
+            "core",
+            "chat",
+            "rag",
+            "hosts",
+            "uptime",
+            "mikrotik",
+            "adguard",
+            "docker",
+        ):
             assert module_id in by_id, module_id
             assert by_id[module_id]["state"] == "active", by_id[module_id]
 
-        # Миграция rag применилась при старте.
+        # Миграции rag и uptime применились при старте.
         assert client.get("/api/rag/info").status_code == 200
+        assert client.get("/api/uptime/info").status_code == 200
+        assert client.get("/api/docker/info").status_code == 200
         search = client.post(
             "/api/rag/search", json={"query": "test"}, headers=headers
         )

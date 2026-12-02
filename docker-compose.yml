@@ -10,8 +10,8 @@ services:
       TRUSTED_PROXY: "true"
     volumes:
       - ./data:/app/data
-      # Код модулей монтируется только для чтения; после изменения
-      # backend-кода модуля нужен перезапуск контейнера.
+      # Встроенные модули только для чтения; установленные через UI
+      # лежат в ./data/modules и переживают пересборку контейнера.
       - ./backend/modules:/app/backend/modules:ro
     restart: unless-stopped
     security_opt:

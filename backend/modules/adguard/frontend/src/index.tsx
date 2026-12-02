@@ -42,6 +42,18 @@ interface FilterRow {
   last_updated: string | null;
 }
 
+interface QueryLogItem {
+  domain: string;
+  query_type: string;
+  client: string;
+  status: string;
+  reason: string;
+  blocked: boolean;
+  rule: string;
+  time: string;
+  duration_ms: number | null;
+}
+
 interface Props {
   module: { id: string; name: string; version: string };
 }
@@ -54,11 +66,42 @@ async function request<T>(path: string, init?: RequestOptions): Promise<T> {
   return runtime.request<T>(path, init);
 }
 
+function displayReason(reason: string): string {
+  const labels: Record<string, string> = {
+    FilteredBlackList: "Заблокировано фильтром",
+    FilteredSafeBrowsing: "Safe Browsing",
+    FilteredParental: "Родительский контроль",
+    FilteredBlockedService: "Заблокированный сервис",
+    FilteredInvalid: "Некорректный запрос",
+    NotFilteredWhiteList: "Разрешено списком",
+    NotFilteredNotFound: "Передано upstream",
+    Rewrite: "Перезапись DNS",
+    RewriteEtcHosts: "Запись hosts",
+    RewriteRule: "Правило DNS",
+    FilteredSafeSearch: "Безопасный поиск",
+  };
+  return labels[reason] ?? (reason || "Обработан");
+}
+
+function displayTime(value: string): string {
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp)
+    ? new Intl.DateTimeFormat("ru-RU", {
+        dateStyle: "short",
+        timeStyle: "medium",
+      }).format(timestamp)
+    : value || "—";
+}
+
 export default function AdGuardModule({ module }: Props) {
   const [info, setInfo] = useState<Info | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [filters, setFilters] = useState<FilterRow[]>([]);
+  const [queryLog, setQueryLog] = useState<QueryLogItem[]>([]);
+  const [querySearch, setQuerySearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [queryLogError, setQueryLogError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -66,12 +109,14 @@ export default function AdGuardModule({ module }: Props) {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setQueryLogError(null);
     try {
       const moduleInfo = await request<Info>("/api/adguard/info");
       setInfo(moduleInfo);
       if (!moduleInfo.configured) {
         setStatus(null);
         setFilters([]);
+        setQueryLog([]);
         return;
       }
       const [statusData, filtersData] = await Promise.all([
@@ -80,12 +125,25 @@ export default function AdGuardModule({ module }: Props) {
       ]);
       setStatus(statusData);
       setFilters(filtersData.filters);
+      const queryParams = new URLSearchParams({ limit: "50" });
+      if (appliedSearch) queryParams.set("search", appliedSearch);
+      try {
+        const queryLogData = await request<{ items: QueryLogItem[] }>(
+          `/api/adguard/querylog?${queryParams.toString()}`,
+        );
+        setQueryLog(queryLogData.items);
+      } catch (cause) {
+        setQueryLog([]);
+        setQueryLogError(
+          cause instanceof Error ? cause.message : "Не удалось загрузить DNS-журнал",
+        );
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Ошибка загрузки");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [appliedSearch]);
 
   useEffect(() => {
     void load();
@@ -215,7 +273,7 @@ export default function AdGuardModule({ module }: Props) {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-3">
         <div className={card}>
           <h2 className="text-sm font-semibold">Топ заблокированных</h2>
           <ul className="mt-3 space-y-1 text-sm">
@@ -226,6 +284,23 @@ export default function AdGuardModule({ module }: Props) {
               </li>
             ))}
             {status && status.stats.top_blocked.length === 0 ? (
+              <li className="text-slate-400">Нет данных.</li>
+            ) : null}
+          </ul>
+        </div>
+        <div className={card}>
+          <h2 className="text-sm font-semibold">Активные клиенты</h2>
+          <p className="mt-1 text-xs text-slate-400">
+            Больше всего DNS-запросов за период статистики.
+          </p>
+          <ul className="mt-3 space-y-1 text-sm">
+            {(status?.stats.top_clients ?? []).map((entry, index) => (
+              <li key={`${entry.name}-${index}`} className="flex justify-between gap-3">
+                <span className="truncate font-mono text-xs">{entry.name}</span>
+                <span className="text-slate-400">{entry.count}</span>
+              </li>
+            ))}
+            {status && status.stats.top_clients.length === 0 ? (
               <li className="text-slate-400">Нет данных.</li>
             ) : null}
           </ul>
@@ -252,6 +327,105 @@ export default function AdGuardModule({ module }: Props) {
           </ul>
         </div>
       </div>
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold">Последние DNS-запросы</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              До 50 записей. Журнал может содержать домены и IP-адреса клиентов.
+            </p>
+          </div>
+          <form
+            className="flex w-full max-w-md gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const nextSearch = querySearch.trim();
+              if (nextSearch === appliedSearch) void load();
+              else setAppliedSearch(nextSearch);
+            }}
+          >
+            <input
+              type="search"
+              value={querySearch}
+              maxLength={253}
+              onChange={(event) => setQuerySearch(event.target.value)}
+              placeholder="Домен или IP клиента"
+              aria-label="Поиск по DNS-журналу"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+            <button
+              type="submit"
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+            >
+              Найти
+            </button>
+          </form>
+        </div>
+        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table className="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-800">
+            <thead className="bg-slate-50 dark:bg-slate-900">
+              <tr>
+                {["Время", "Клиент", "DNS-запрос", "Результат"].map((title) => (
+                  <th
+                    key={title}
+                    className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"
+                  >
+                    {title}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {queryLog.map((item, index) => (
+                <tr key={`${item.time}-${item.client}-${item.domain}-${index}`}>
+                  <td className="whitespace-nowrap px-4 py-3 align-top text-xs text-slate-500">
+                    {displayTime(item.time)}
+                  </td>
+                  <td className="px-4 py-3 align-top font-mono text-xs">
+                    {item.client || "—"}
+                  </td>
+                  <td className="px-4 py-3 align-top">
+                    <div className="break-all font-mono text-xs">{item.domain}</div>
+                    <div className="mt-1 text-[10px] text-slate-400">
+                      {item.query_type || "DNS"}
+                      {item.duration_ms != null
+                        ? ` · ${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(item.duration_ms)} мс`
+                        : ""}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 align-top">
+                    <div
+                      className={
+                        item.blocked
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-emerald-600 dark:text-emerald-400"
+                      }
+                    >
+                      {displayReason(item.reason)}
+                    </div>
+                    {item.rule ? (
+                      <div className="mt-1 break-all font-mono text-[10px] text-slate-400">
+                        {item.rule}
+                      </div>
+                    ) : item.status ? (
+                      <div className="mt-1 text-[10px] text-slate-400">{item.status}</div>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+              {!loading && queryLog.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
+                    {queryLogError ??
+                      "Записей не найдено. Проверьте поисковый запрос или настройки журнала AdGuard."}
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </section>
       {loading ? <p className="text-sm text-slate-500">Загрузка…</p> : null}
     </section>
   );

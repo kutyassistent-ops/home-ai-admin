@@ -1,0 +1,65 @@
+{
+  "id": "uptime",
+  "name": "Мониторинг доступности",
+  "version": "0.2.0",
+  "description": "HTTP, TCP и ICMP-мониторинг с TLS-предупреждениями, порогами задержки, окнами обслуживания и подавлением частых уведомлений.",
+  "author": "system",
+  "icon": "activity",
+  "default_enabled": true,
+  "sort_order": 45,
+  "permissions": [
+    "uptime.read",
+    "uptime.check",
+    "uptime.create",
+    "uptime.update",
+    "uptime.delete"
+  ],
+  "dangerous_actions": [
+    "uptime.create",
+    "uptime.update",
+    "uptime.delete"
+  ],
+  "dependencies": [],
+  "settings": [
+    {
+      "key": "history_retention_days",
+      "type": "integer",
+      "default": 7,
+      "label": "Хранить историю, дней",
+      "description": "Проверки старше этого срока удаляются фоновой задачей."
+    },
+    {
+      "key": "max_concurrency",
+      "type": "integer",
+      "default": 5,
+      "label": "Одновременных проверок",
+      "description": "Сколько проверок выполнять параллельно. Допустимо от 1 до 20."
+    },
+    {
+      "key": "ping_enabled",
+      "type": "boolean",
+      "default": true,
+      "label": "Разрешить ICMP-проверки",
+      "description": "Используется системная команда ping. Отключите, если ping недоступен в контейнере."
+    }
+  ],
+  "backend": {
+    "routers": [
+      {
+        "module": "router",
+        "attribute": "router",
+        "prefix": "/api/uptime",
+        "tags": ["uptime"]
+      }
+    ],
+    "models": [],
+    "services": ["scheduler"],
+    "tools": ["tools"],
+    "migrations": "migrations"
+  },
+  "frontend": {
+    "enabled": true,
+    "dir": "frontend",
+    "manifest": "manifest.json"
+  }
+}

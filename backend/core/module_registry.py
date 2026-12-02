@@ -19,6 +19,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from .manifest import FrontendManifest, ModuleManifest, RouterSpec
+from .module_tools import ModuleTool
 
 
 @dataclass
@@ -29,9 +30,15 @@ class LoadedModule:
     path: str
     frontend: FrontendManifest | None = None
     routers: list[tuple[APIRouter, RouterSpec]] = field(default_factory=list)
+    # Импортированные backend.services: у них могут быть хуки start/stop.
+    services: list[Any] = field(default_factory=list)
+    # Инструменты только для чтения, объявленные в backend.tools.
+    tools: list[ModuleTool] = field(default_factory=list)
     enabled: bool = False
     state: str = "discovered"
     error: str | None = None
+    # builtin — поставляется с приложением, installed — добавлен через UI.
+    source: str = "builtin"
     loaded_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     @property
@@ -67,6 +74,7 @@ class LoadedModule:
             "available": available,
             "state": self.state,
             "error": self.error,
+            "source": self.source,
             "sort_order": manifest.sort_order,
             "permissions": list(manifest.permissions),
             "dangerous_actions": list(manifest.dangerous_actions),

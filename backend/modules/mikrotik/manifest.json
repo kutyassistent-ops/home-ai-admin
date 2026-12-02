@@ -1,8 +1,8 @@
 {
   "id": "mikrotik",
   "name": "MikroTik",
-  "version": "0.1.0",
-  "description": "RouterOS 7 REST: состояние, интерфейсы и перезагрузка через подтверждение.",
+  "version": "0.3.0",
+  "description": "RouterOS 7 REST: состояние, скорость интерфейсов, DHCP, firewall и WireGuard.",
   "author": "system",
   "icon": "router",
   "default_enabled": true,
@@ -55,6 +55,7 @@
     ],
     "models": [],
     "services": ["client"],
+    "tools": ["tools"],
     "migrations": ""
   },
   "frontend": {

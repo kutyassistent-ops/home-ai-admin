@@ -2,7 +2,9 @@
  * Сборка ESM-бандлов модулей.
  *
  * Каждый модуль с frontend/manifest.json и frontend/src/index.tsx
- * собирается в frontend/public/module-assets/<id>/index.js.
+ * собирается в <module>/frontend/dist/<entry>. Бандл лежит внутри
+ * каталога модуля, поэтому установленный ZIP самодостаточен, а backend
+ * отдаёт его через /module-assets без участия Next.js.
  *
  * React и ReactDOM не бандлятся: импорты подменяются на шимы,
  * читающие window.__APP_REACT__ / window.__APP_REACT_DOM__.
@@ -15,10 +17,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const frontendDir = path.resolve(scriptDir, "..");
-const projectDir = path.resolve(frontendDir, "..");
-const modulesDir = path.resolve(projectDir, "backend", "modules");
-const outRoot = path.resolve(frontendDir, "public", "module-assets");
+const projectDir = path.resolve(scriptDir, "..", "..");
+const packagesDir = path.resolve(projectDir, "packages");
+const packagesOnly = process.argv.includes("--packages-only");
+// Встроенные модули лежат в репозитории, установленные через UI —
+// в data/modules, а пакеты для отдельной установки — в packages/.
+const moduleRoots = packagesOnly
+  ? [packagesDir]
+  : [
+      path.resolve(projectDir, "backend", "modules"),
+      path.resolve(projectDir, "data", "modules"),
+      packagesDir,
+    ];
 const shimsDir = path.resolve(scriptDir, "shims");
 
 const watch = process.argv.includes("--watch");
@@ -71,39 +81,63 @@ async function findEntry(frontendModuleDir) {
 }
 
 async function discoverModules() {
-  const entries = await readdir(modulesDir, { withFileTypes: true });
   const result = [];
+  const seen = new Map();
 
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-    if (only && entry.name !== only) continue;
+  for (const modulesDir of moduleRoots) {
+    if (!(await exists(modulesDir))) continue;
+    const entries = await readdir(modulesDir, { withFileTypes: true });
 
-    const moduleDir = path.join(modulesDir, entry.name);
-    const frontendManifestPath = path.join(moduleDir, "frontend", "manifest.json");
-    if (!(await exists(frontendManifestPath))) continue;
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      if (only && entry.name !== only) continue;
+      if (seen.has(entry.name)) {
+        if (!packagesOnly && modulesDir === packagesDir) {
+          console.info(
+            `[modules] пакет ${entry.name} пропущен: одноимённый модуль уже найден в ${seen.get(entry.name)}`,
+          );
+          continue;
+        }
+        throw new Error(
+          `[modules] id ${entry.name} найден в двух корнях: ` +
+            `${seen.get(entry.name)} и ${modulesDir}`,
+        );
+      }
 
-    const manifest = JSON.parse(await readFile(frontendManifestPath, "utf8"));
-    if (manifest.id !== entry.name) {
-      throw new Error(
-        `frontend/manifest.json модуля ${entry.name} содержит id ${manifest.id}`,
+      const moduleDir = path.join(modulesDir, entry.name);
+      const frontendManifestPath = path.join(
+        moduleDir,
+        "frontend",
+        "manifest.json",
       );
+      if (!(await exists(frontendManifestPath))) continue;
+
+      const manifest = JSON.parse(await readFile(frontendManifestPath, "utf8"));
+      if (manifest.id !== entry.name) {
+        throw new Error(
+          `frontend/manifest.json модуля ${entry.name} содержит id ${manifest.id}`,
+        );
+      }
+      const source = await findEntry(path.join(moduleDir, "frontend"));
+      if (!source) {
+        console.warn(
+          `[modules] ${entry.name}: нет frontend/src/index.*, пропуск`,
+        );
+        continue;
+      }
+      const entryFile = manifest.entry ?? "index.js";
+      if (!/^[A-Za-z0-9_-]+\.js$/.test(entryFile)) {
+        throw new Error(
+          `[modules] ${entry.name}: недопустимый entry ${JSON.stringify(entryFile)}`,
+        );
+      }
+      seen.set(entry.name, modulesDir);
+      result.push({
+        id: entry.name,
+        source,
+        outfile: path.join(moduleDir, "frontend", "dist", entryFile),
+      });
     }
-    const source = await findEntry(path.join(moduleDir, "frontend"));
-    if (!source) {
-      console.warn(`[modules] ${entry.name}: нет frontend/src/index.*, пропуск`);
-      continue;
-    }
-    const entryFile = manifest.entry ?? "index.js";
-    if (!/^[A-Za-z0-9_-]+\.js$/.test(entryFile)) {
-      throw new Error(
-        `[modules] ${entry.name}: недопустимый entry ${JSON.stringify(entryFile)}`,
-      );
-    }
-    result.push({
-      id: entry.name,
-      source,
-      outfile: path.join(outRoot, entry.name, entryFile),
-    });
   }
 
   return result;
@@ -131,8 +165,12 @@ function buildOptions(item) {
 }
 
 async function main() {
-  if (!(await exists(modulesDir))) {
-    console.log(`[modules] каталог не найден: ${modulesDir}`);
+  const availableRoots = [];
+  for (const modulesDir of moduleRoots) {
+    if (await exists(modulesDir)) availableRoots.push(modulesDir);
+  }
+  if (availableRoots.length === 0) {
+    console.log(`[modules] каталоги не найдены: ${moduleRoots.join(", ")}`);
     return;
   }
 

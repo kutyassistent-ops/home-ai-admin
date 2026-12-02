@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, RefreshCw } from "lucide-react";
+import { Download, Loader2, RefreshCw } from "lucide-react";
 import * as React from "react";
 
 import { apiRequest } from "@/lib/api";
@@ -44,6 +44,11 @@ const RESULT_STYLES: Record<string, string> = {
 
 const PAGE_SIZE = 50;
 
+function dateBoundary(value: string, endOfDay: boolean): string {
+  if (!value) return "";
+  return endOfDay ? `${value}T23:59:59Z` : `${value}T00:00:00Z`;
+}
+
 export default function AuditPage() {
   const [items, setItems] = React.useState<AuditItem[]>([]);
   const [total, setTotal] = React.useState(0);
@@ -51,20 +56,31 @@ export default function AuditPage() {
   const [result, setResult] = React.useState("");
   const [moduleId, setModuleId] = React.useState("");
   const [action, setAction] = React.useState("");
+  const [username, setUsername] = React.useState("");
+  const [dateFrom, setDateFrom] = React.useState("");
+  const [dateTo, setDateTo] = React.useState("");
   const [loading, setLoading] = React.useState(true);
+  const [exporting, setExporting] = React.useState<"csv" | "json" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+
+  const filterQuery = React.useCallback(() => {
+    const query = new URLSearchParams();
+    if (result) query.set("result", result);
+    if (moduleId.trim()) query.set("module_id", moduleId.trim());
+    if (action.trim()) query.set("action", action.trim());
+    if (username.trim()) query.set("username", username.trim());
+    if (dateFrom) query.set("from", dateBoundary(dateFrom, false));
+    if (dateTo) query.set("to", dateBoundary(dateTo, true));
+    return query;
+  }, [result, moduleId, action, username, dateFrom, dateTo]);
 
   const load = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const query = new URLSearchParams({
-        limit: String(PAGE_SIZE),
-        offset: String(offset),
-      });
-      if (result) query.set("result", result);
-      if (moduleId.trim()) query.set("module_id", moduleId.trim());
-      if (action.trim()) query.set("action", action.trim());
+      const query = filterQuery();
+      query.set("limit", String(PAGE_SIZE));
+      query.set("offset", String(offset));
       const data = await apiRequest<AuditResponse>(`/api/audit?${query.toString()}`);
       setItems(data.items);
       setTotal(data.total);
@@ -75,7 +91,7 @@ export default function AuditPage() {
     } finally {
       setLoading(false);
     }
-  }, [offset, result, moduleId, action]);
+  }, [filterQuery, offset]);
 
   React.useEffect(() => {
     void load();
@@ -87,6 +103,52 @@ export default function AuditPage() {
     void load();
   }
 
+  function applyUserFilter(value: string | null) {
+    setUsername(value ?? "");
+    setOffset(0);
+  }
+
+  async function exportAudit(format: "csv" | "json") {
+    setExporting(format);
+    setError(null);
+    try {
+      const query = filterQuery();
+      query.set("format", format);
+      query.set("limit", "50000");
+      const response = await fetch(`/api/audit/export?${query.toString()}`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        let detail = `Ошибка экспорта (${response.status})`;
+        try {
+          const problem = (await response.json()) as { detail?: string };
+          if (problem.detail) detail = problem.detail;
+        } catch {
+          // Тело ошибки может быть не JSON.
+        }
+        throw new Error(detail);
+      }
+      const blob = await response.blob();
+      const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `audit-${stamp}.${format}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Ошибка экспорта");
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  const input =
+    "rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950";
+
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -96,49 +158,109 @@ export default function AuditPage() {
             Append-only: записи нельзя изменить или удалить. Всего: {total}.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-white dark:border-slate-700 dark:hover:bg-slate-900"
-        >
-          <RefreshCw size={15} aria-hidden="true" />
-          Обновить
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void exportAudit("csv")}
+            disabled={exporting !== null}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-white disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-900"
+          >
+            <Download size={15} aria-hidden="true" />
+            {exporting === "csv" ? "Экспорт…" : "CSV"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void exportAudit("json")}
+            disabled={exporting !== null}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-white disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-900"
+          >
+            <Download size={15} aria-hidden="true" />
+            {exporting === "json" ? "Экспорт…" : "JSON"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-white dark:border-slate-700 dark:hover:bg-slate-900"
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+            Обновить
+          </button>
+        </div>
       </header>
 
       <form
         onSubmit={applyFilters}
-        className="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-4 dark:border-slate-800 dark:bg-slate-900"
+        className="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800 dark:bg-slate-900"
       >
         <input
           value={moduleId}
           onChange={(event) => setModuleId(event.target.value)}
           placeholder="Модуль"
           maxLength={32}
-          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+          className={input}
         />
         <input
           value={action}
           onChange={(event) => setAction(event.target.value)}
           placeholder="Действие"
           maxLength={128}
-          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+          className={input}
+        />
+        <input
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          placeholder="Пользователь"
+          maxLength={64}
+          className={input}
         />
         <select
           value={result}
           onChange={(event) => setResult(event.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+          className={input}
         >
           <option value="">Любой результат</option>
           <option value="success">success</option>
           <option value="denied">denied</option>
           <option value="error">error</option>
         </select>
+        <label className="flex items-center gap-2 text-xs text-slate-500">
+          С
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(event) => setDateFrom(event.target.value)}
+            className={`${input} flex-1`}
+          />
+        </label>
+        <label className="flex items-center gap-2 text-xs text-slate-500">
+          По
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(event) => setDateTo(event.target.value)}
+            className={`${input} flex-1`}
+          />
+        </label>
         <button
           type="submit"
           className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
         >
           Применить
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setModuleId("");
+            setAction("");
+            setUsername("");
+            setResult("");
+            setDateFrom("");
+            setDateTo("");
+            setOffset(0);
+          }}
+          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+        >
+          Сбросить
         </button>
       </form>
 
@@ -182,7 +304,18 @@ export default function AuditPage() {
                   </div>
                 </td>
                 <td className="px-3 py-2 text-xs">
-                  {item.username ?? "—"}
+                  {item.username ? (
+                    <button
+                      type="button"
+                      onClick={() => applyUserFilter(item.username)}
+                      title="Показать только действия этого пользователя"
+                      className="hover:text-sky-700 hover:underline dark:hover:text-sky-300"
+                    >
+                      {item.username}
+                    </button>
+                  ) : (
+                    "—"
+                  )}
                   {item.ip_address ? (
                     <div className="font-mono text-[10px] text-slate-400">
                       {item.ip_address}

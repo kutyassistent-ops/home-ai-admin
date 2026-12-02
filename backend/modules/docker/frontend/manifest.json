@@ -1,0 +1,10 @@
+{
+  "id": "docker",
+  "tab": {
+    "id": "docker",
+    "title": "Docker",
+    "icon": "container",
+    "order": 55
+  },
+  "entry": "index.js"
+}

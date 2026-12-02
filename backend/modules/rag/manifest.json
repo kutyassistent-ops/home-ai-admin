@@ -1,7 +1,7 @@
 {
   "id": "rag",
   "name": "База знаний",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Локальные документы и семантический поиск через эмбеддинги Ollama. Индексация и удаление проходят через подтверждение.",
   "author": "system",
   "icon": "database",
@@ -49,6 +49,7 @@
     ],
     "models": [],
     "services": ["ollama"],
+    "tools": ["tools"],
     "migrations": "migrations"
   },
   "frontend": {

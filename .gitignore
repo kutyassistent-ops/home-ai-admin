@@ -21,12 +21,20 @@ frontend/node_modules/
 frontend/.next/
 frontend/out/
 *.tsbuildinfo
-frontend/public/module-assets/*/index.js.map
 
-# Сборка модулей: бандлы являются артефактами, но fallback-бандл
-# коммитится отдельно, чтобы приложение работало без Node.
-# Раскомментируйте, если бандлы собираются в CI:
-# frontend/public/module-assets/**/*.js
+# Portable Node для start-windows.bat
+tools/node/
+
+# PID-файлы лаунчера
+.run/
+
+# Сборка модулей: JS-бандлы лежат внутри каталога модуля и коммитятся,
+# чтобы backend работал без Node.js. Карты сорсов не коммитим.
+backend/modules/*/frontend/dist/*.js.map
+
+# Готовые архивы модулей и прочие артефакты сборки
+artifacts/
+packages/*.zip
 
 # IDE / OS
 .idea/

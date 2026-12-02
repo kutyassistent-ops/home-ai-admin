@@ -114,6 +114,8 @@ class BackendSpec(BaseModel):
     prefix: str | None = None
     services: list[str] = Field(default_factory=list)
     models: list[str] = Field(default_factory=list)
+    # Подмодули с TOOLS: инструменты только для чтения, доступные чату.
+    tools: list[str] = Field(default_factory=list)
     migrations: str = "migrations"
 
     @field_validator("router")
@@ -125,7 +127,7 @@ class BackendSpec(BaseModel):
             raise ValueError("router должен быть именем подмодуля")
         return value
 
-    @field_validator("services", "models")
+    @field_validator("services", "models", "tools")
     @classmethod
     def _submodules(cls, value: list[str]) -> list[str]:
         for item in value:

@@ -1,0 +1,164 @@
+{
+  "id": "docker",
+  "name": "Docker",
+  "version": "0.1.0",
+  "description": "Контейнеры Docker: состояние, порты, последние логи и перезапуск через подтверждение.",
+  "author": "system",
+  "icon": "container",
+  "default_enabled": true,
+  "sort_order": 55,
+  "permissions": ["docker.read", "docker.restart"],
+  "dangerous_actions": ["docker.restart"],
+  "dependencies": [],
+  "settings": [
+    {
+      "key": "transport",
+      "type": "string",
+      "default": "http",
+      "label": "Способ подключения",
+      "description": "http — Docker API через локальный socket proxy или HTTPS; unix — Unix-сокет; ssh — удалённый Docker по SSH."
+    },
+    {
+      "key": "docker_url",
+      "type": "string",
+      "default": "http://127.0.0.1:2375",
+      "label": "Docker API URL",
+      "description": "Для удалённого доступа по умолчанию разрешён только https. HTTP допустим для 127.0.0.1/localhost или при явно включённом allow_insecure_http с токеном. Не открывайте Docker API в сеть без TLS и авторизации."
+    },
+    {
+      "key": "socket_path",
+      "type": "string",
+      "default": "/var/run/docker.sock",
+      "label": "Unix-сокет",
+      "description": "Используется при transport=unix. Прямой docker.sock даёт полные права; предпочтителен ограниченный socket proxy."
+    },
+    {
+      "key": "api_token",
+      "type": "secret",
+      "label": "Токен Docker-прокси",
+      "description": "Передаётся в заголовке Authorization: Bearer. Хранится зашифрованным и не возвращается через API."
+    },
+    {
+      "key": "api_token_header",
+      "type": "string",
+      "default": "Authorization",
+      "label": "Заголовок токена"
+    },
+    {
+      "key": "api_token_prefix",
+      "type": "string",
+      "default": "Bearer ",
+      "label": "Префикс токена",
+      "description": "Например 'Bearer ' или пустая строка."
+    },
+    {
+      "key": "verify_tls",
+      "type": "boolean",
+      "default": true,
+      "label": "Проверять TLS-сертификат",
+      "description": "Для удалённого HTTPS отключение проверки запрещено. Для самоподписанного CA укажите ca_cert."
+    },
+    {
+      "key": "allow_insecure_http",
+      "type": "boolean",
+      "default": false,
+      "label": "Разрешить HTTP во внутренней сети",
+      "description": "Только для изолированной сети Docker и только с токеном. Трафик не шифруется. По умолчанию HTTP разрешён только для 127.0.0.1/localhost."
+    },
+    {
+      "key": "ca_cert",
+      "type": "secret",
+      "label": "CA-сертификат (PEM)",
+      "description": "Необязательно. Нужен для самоподписанного удостоверяющего центра."
+    },
+    {
+      "key": "client_cert",
+      "type": "secret",
+      "label": "Клиентский сертификат (PEM)",
+      "description": "Необязательно. Для mutual TLS вместе с client_key."
+    },
+    {
+      "key": "client_key",
+      "type": "secret",
+      "label": "Ключ клиентского сертификата (PEM)"
+    },
+    {
+      "key": "ssh_host",
+      "type": "string",
+      "default": "",
+      "label": "SSH-хост",
+      "description": "Используется при transport=ssh, например 192.168.1.10."
+    },
+    {
+      "key": "ssh_port",
+      "type": "integer",
+      "default": 22,
+      "label": "SSH-порт"
+    },
+    {
+      "key": "ssh_username",
+      "type": "string",
+      "default": "",
+      "label": "SSH-пользователь"
+    },
+    {
+      "key": "ssh_password",
+      "type": "secret",
+      "label": "SSH-пароль"
+    },
+    {
+      "key": "ssh_key",
+      "type": "secret",
+      "label": "SSH-ключ (PEM/OpenSSH)"
+    },
+    {
+      "key": "ssh_key_passphrase",
+      "type": "secret",
+      "label": "Пароль SSH-ключа"
+    },
+    {
+      "key": "ssh_known_hosts",
+      "type": "secret",
+      "label": "known_hosts",
+      "description": "Обязательно для SSH: строки в формате known_hosts. Проверка ключа хоста не отключается."
+    },
+    {
+      "key": "timeout_seconds",
+      "type": "integer",
+      "default": 10,
+      "label": "Таймаут, секунд"
+    },
+    {
+      "key": "log_lines",
+      "type": "integer",
+      "default": 100,
+      "label": "Строк логов по умолчанию"
+    },
+    {
+      "key": "allow_restart",
+      "type": "boolean",
+      "default": false,
+      "label": "Разрешить перезапуск контейнеров",
+      "description": "Даже при включённой опции перезапуск выполняется только после подтверждения."
+    }
+  ],
+  "backend": {
+    "routers": [
+      {
+        "module": "router",
+        "attribute": "router",
+        "prefix": "/api/docker",
+        "tags": ["docker"]
+      }
+    ],
+    "models": [],
+    "services": [],
+    "tools": ["tools"],
+    "migrations": ""
+  },
+  "frontend": {
+    "enabled": true,
+    "dir": "frontend",
+    "manifest": "manifest.json"
+  }
+}

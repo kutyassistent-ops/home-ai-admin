@@ -8,6 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "typecheck:modules": "tsc -p ../tsconfig.modules.json",
+    "test:network": "node --test tests/network-overview.test.mjs",
+    "test:diagnostics": "node --test tests/diagnostics-redaction.test.mjs",
     "build:modules": "node scripts/build-modules.mjs",
     "dev:modules": "node scripts/build-modules.mjs --watch",
     "predev": "npm run build:modules",

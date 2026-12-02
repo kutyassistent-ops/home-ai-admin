@@ -18,22 +18,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.staticfiles import StaticFiles
 
 from .api.routers import audit as audit_router
 from .api.routers import auth as auth_router
 from .api.routers import backups as backups_router
 from .api.routers import confirmations as confirmations_router
 from .api.routers import health as health_router
+from .api.routers import module_assets as module_assets_router
 from .api.routers import modules as modules_router
+from .api.routers import notifications as notifications_router
 from .api.routers import sessions as sessions_router
 from .api.routers import settings as settings_router
 from .api.routers import users as users_router
-from .core import audit
+from .core import audit, module_installer
 from .core.backups import apply_pending_restore, consume_restore_result
-from .core.config import PROJECT_DIR, settings
+from .core.config import settings
 from .core.confirmations import expiry_sweeper
 from .core.db import SessionLocal, close_db, init_db
+from .core.diagnostics import install_diagnostic_log_handler
 from .core.errors import AppError
 from .core.models import utcnow
 from .core.module_actions import register_core_actions
@@ -46,6 +48,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)-8s %(name)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
+install_diagnostic_log_handler()
 
 
 @asynccontextmanager
@@ -100,8 +103,19 @@ async def lifespan(app: FastAPI):
     app.state.setup_token = setup_token
 
     register_core_actions()
+    await asyncio.to_thread(module_installer.cleanup_staging)
+    pending_restart = module_installer.pending_restart()
     await module_loader.load_all()
+    if pending_restart:
+        module_id = pending_restart.get("module_id")
+        loaded = registry.get(module_id) if isinstance(module_id, str) else None
+        if loaded is None or loaded.state == "error":
+            logger.warning(
+                "После перезапуска модуль %s не загрузился", module_id
+            )
+        module_installer.clear_pending_restart()
     module_loader.mount(app)
+    await module_loader.start_services()
 
     sweeper = asyncio.create_task(expiry_sweeper(), name="confirmation-expiry")
     logger.info("Приложение запущено: %s v%s", settings.app_name, settings.app_version)
@@ -111,6 +125,7 @@ async def lifespan(app: FastAPI):
         sweeper.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await sweeper
+        await module_loader.stop_services()
         await close_db()
         logger.info("Приложение остановлено")
 
@@ -164,19 +179,13 @@ def create_app() -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    assets_dir = PROJECT_DIR / "frontend" / "public" / "module-assets"
-    if assets_dir.is_dir():
-        app.mount(
-            "/module-assets",
-            StaticFiles(directory=str(assets_dir)),
-            name="module-assets",
-        )
-
     app.include_router(auth_router.router)
     app.include_router(health_router.router)
+    app.include_router(module_assets_router.router)
     app.include_router(modules_router.router)
     app.include_router(confirmations_router.router)
     app.include_router(audit_router.router)
+    app.include_router(notifications_router.router)
     app.include_router(users_router.router)
     app.include_router(sessions_router.router)
     app.include_router(settings_router.router)

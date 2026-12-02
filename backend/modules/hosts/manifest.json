@@ -1,7 +1,7 @@
 {
   "id": "hosts",
-  "name": "Хосты",
-  "version": "0.2.0",
+  "name": "Серверы",
+  "version": "0.3.0",
   "description": "Инвентарь устройств и выполнение команд по SSH/WinRM с whitelist и подтверждениями.",
   "author": "system",
   "icon": "server",
@@ -41,6 +41,7 @@
     ],
     "models": ["models"],
     "services": [],
+    "tools": ["tools"],
     "migrations": ""
   },
   "frontend": {

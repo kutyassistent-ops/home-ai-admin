@@ -11,11 +11,12 @@ import logging
 import re
 from typing import Any
 
-from . import backups
+from . import backups, module_installer
 from .confirmations import ActionContext, register_action
 from .errors import AppError
 from .models import User
 from .module_loader import module_loader
+from .module_registry import registry
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,55 @@ async def _disable(context: ActionContext) -> dict[str, Any]:
         "enabled": module.enabled,
         "state": module.state,
     }
+
+
+async def _install_module(context: ActionContext) -> dict[str, Any]:
+    payload = context.payload
+    staging_id = payload.get("staging_id")
+    module_id = payload.get("module_id")
+    manifest_sha256 = payload.get("manifest_sha256")
+    if not isinstance(staging_id, str):
+        raise AppError("INVALID_PAYLOAD", "Некорректный staging_id", 422)
+    if not isinstance(module_id, str) or not MODULE_ID_RE.fullmatch(module_id):
+        raise AppError("INVALID_PAYLOAD", "Некорректный module_id", 422)
+    if not isinstance(manifest_sha256, str) or len(manifest_sha256) != 64:
+        raise AppError("INVALID_PAYLOAD", "Некорректный хеш манифеста", 422)
+
+    approver = None
+    if context.approver_id:
+        approver = await context.session.get(User, context.approver_id)
+    return module_installer.commit_staged(
+        staging_id,
+        expected_module_id=module_id,
+        expected_manifest_sha256=manifest_sha256,
+        username=approver.username if approver else None,
+    )
+
+
+async def _uninstall_module(context: ActionContext) -> dict[str, Any]:
+    module_id = _target_module(context.payload)
+    module = registry.get(module_id)
+    if module is None:
+        raise AppError("MODULE_NOT_FOUND", "Модуль не найден", 404)
+    if module.source != "installed":
+        raise AppError(
+            "MODULE_BUILTIN_PROTECTED",
+            "Встроенный модуль нельзя удалить через интерфейс",
+            409,
+        )
+
+    # Сразу закрываем API модуля, не дожидаясь рестарта. Код остаётся
+    # загруженным, но gate-зависимость уже отвечает 404.
+    if module.enabled:
+        await module_loader.set_enabled(module_id, False)
+
+    approver = None
+    if context.approver_id:
+        approver = await context.session.get(User, context.approver_id)
+    return module_installer.uninstall(
+        module_id,
+        username=approver.username if approver else None,
+    )
 
 
 async def _restore_backup(context: ActionContext) -> dict[str, Any]:
@@ -97,6 +147,30 @@ def register_core_actions() -> None:
         handler=_disable,
         title="Отключить модуль",
         description="Маршруты модуля начнут отвечать 404, вкладка исчезнет.",
+        access_level="danger",
+    )
+    register_action(
+        module_id="core",
+        action="module.install",
+        permission="modules.manage",
+        handler=_install_module,
+        title="Установить модуль из архива",
+        description=(
+            "Архив будет распакован в data/modules. Код модуля — "
+            "доверенный: он запустится после перезапуска backend."
+        ),
+        access_level="danger",
+    )
+    register_action(
+        module_id="core",
+        action="module.uninstall",
+        permission="modules.manage",
+        handler=_uninstall_module,
+        title="Удалить установленный модуль",
+        description=(
+            "Каталог модуля будет перемещён в data/modules/.trash. "
+            "Для полной выгрузки кода требуется перезапуск backend."
+        ),
         access_level="danger",
     )
     register_action(

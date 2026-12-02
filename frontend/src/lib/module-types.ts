@@ -37,6 +37,7 @@ export interface ModuleInfo {
   available: boolean;
   state: "discovered" | "active" | "disabled" | "error";
   error: string | null;
+  source: "builtin" | "installed";
   sort_order: number;
   permissions: string[];
   dangerous_actions: string[];
@@ -46,9 +47,18 @@ export interface ModuleInfo {
   api_prefixes: string[];
 }
 
+export interface PendingRestart {
+  action: string;
+  module_id: string | null;
+  username: string | null;
+  at: string;
+}
+
 export interface ModulesResponse {
   modules: ModuleInfo[];
   discovery_errors: Array<{ id: string; error: string }>;
+  restart_required: boolean;
+  pending_restart: PendingRestart | null;
 }
 
 export interface ModuleComponentProps {

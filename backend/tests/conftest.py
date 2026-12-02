@@ -12,7 +12,7 @@ import pytest
 
 TEST_SETUP_TOKEN = "test-setup-token"
 TEST_ADMIN_USERNAME = "admin"
-TEST_ADMIN_PASSWORD = "CorrectHorseBatteryStaple!"
+TEST_ADMIN_PASSWORD = "TestOnly-Password-9f3c2a!"
 
 # Изолированная БД на весь тестовый процесс. Переменные должны быть
 # установлены до импорта backend.core.config / backend.core.db.
@@ -24,6 +24,10 @@ os.environ.setdefault(
 os.environ.setdefault("SETUP_TOKEN", "test-setup-token")
 os.environ.setdefault("APP_ENV", "development")
 os.environ.setdefault("LOG_LEVEL", "WARNING")
+# Не подмешиваем реальные установленные модули из data/modules.
+os.environ.setdefault(
+    "INSTALLED_MODULES_DIR", str(_TEST_DB_DIR / "installed-modules")
+)
 
 
 @pytest.fixture

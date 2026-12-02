@@ -2,7 +2,7 @@
   "id": "hosts",
   "tab": {
     "id": "hosts",
-    "title": "Хосты",
+    "title": "Серверы",
     "icon": "server",
     "order": 40
   },

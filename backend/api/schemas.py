@@ -51,6 +51,16 @@ class ModuleSettingsRequest(StrictModel):
     values: dict[str, Any]
 
 
+class ModuleScaffoldRequest(StrictModel):
+    """Создание нового модуля из встроенного шаблона."""
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]{2,31}$")
+    name: str = Field(min_length=1, max_length=128)
+    description: str = Field(default="", max_length=4000)
+    author: str = Field(default="", max_length=128)
+    icon: str = Field(default="box", max_length=64)
+
+
 class SettingUpdateRequest(StrictModel):
     value: Any = None
 
@@ -79,6 +89,7 @@ __all__ = [
     "ConfirmationCreateRequest",
     "DecisionRequest",
     "LoginRequest",
+    "ModuleScaffoldRequest",
     "ModuleSettingsRequest",
     "PasswordResetRequest",
     "SettingUpdateRequest",
