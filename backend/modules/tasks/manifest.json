@@ -1,0 +1,38 @@
+{
+  "id": "tasks",
+  "name": "Задачи",
+  "version": "0.1.0",
+  "description": "Канбан-доски задач по папкам: четыре этапа, сроки, дата выполнения и приоритеты.",
+  "author": "system",
+  "icon": "kanban",
+  "default_enabled": true,
+  "sort_order": 47,
+  "permissions": [
+    "tasks.read",
+    "tasks.create",
+    "tasks.update",
+    "tasks.delete"
+  ],
+  "dangerous_actions": [],
+  "dependencies": [],
+  "settings": [],
+  "backend": {
+    "routers": [
+      {
+        "module": "router",
+        "attribute": "router",
+        "prefix": "/api/tasks",
+        "tags": ["tasks"]
+      }
+    ],
+    "models": [],
+    "services": [],
+    "tools": [],
+    "migrations": "migrations"
+  },
+  "frontend": {
+    "enabled": true,
+    "dir": "frontend",
+    "manifest": "manifest.json"
+  }
+}

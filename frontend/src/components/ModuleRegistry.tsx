@@ -32,6 +32,7 @@ import {
   ScrollText,
   Server,
   Shield,
+  SquareKanban,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -66,6 +67,7 @@ const ICONS: Record<string, LucideIcon> = {
   database: Database,
   "message-square": MessageSquare,
   network: Network,
+  kanban: SquareKanban,
   router: Router,
   "scroll-text": ScrollText,
   server: Server,

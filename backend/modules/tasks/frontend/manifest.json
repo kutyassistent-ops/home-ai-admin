@@ -1,0 +1,10 @@
+{
+  "id": "tasks",
+  "tab": {
+    "id": "tasks",
+    "title": "Задачи",
+    "icon": "kanban",
+    "order": 47
+  },
+  "entry": "index.js"
+}
